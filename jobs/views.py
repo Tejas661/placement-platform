@@ -4,7 +4,7 @@ import json
 from accounts.models import StudentProfile
 from rest_framework.permissions import IsAdminUser
 from .models import Job, Application
-
+from .permissions import IsRecruiter
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 
@@ -12,7 +12,7 @@ from rest_framework.permissions import IsAuthenticated
 
 from django.views.decorators.csrf import csrf_exempt
 @api_view(['POST'])
-@permission_classes([IsAdminUser])
+@permission_classes([IsRecruiter])
 def create_job(request):
 
     job = Job.objects.create(

@@ -1,4 +1,7 @@
+import RecruiterDashboard from "./RecruiterDashboard";
+import PostJob from "./PostJob";
 import { useState, useRef } from "react";
+import MockInterview from "./MockInterview";
 import {
   BrowserRouter,
   Routes,
@@ -23,6 +26,8 @@ import {
 import Dashboard from "./Dashboard";
 import Jobs from "./Jobs";
 
+const API = "http://127.0.0.1:8000/api";
+
 const JOURNEY = [
   { label: "Registered" },
   { label: "Applied" },
@@ -30,9 +35,8 @@ const JOURNEY = [
   { label: "Offer Received" },
 ];
 
-
 // =========================
-// LOGIN
+// LOGIN + REGISTER
 // =========================
 
 function Login() {
@@ -40,6 +44,9 @@ function Login() {
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [status, setStatus] = useState("idle");
+
+  const [isRegister, setIsRegister] = useState(false);
+  const [role, setRole] = useState("student");
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -49,40 +56,112 @@ function Login() {
     setStatus("loading");
 
     try {
-      const response = await fetch(
-        "http://127.0.0.1:8000/api/accounts/token/",
-        {
+      // =========================
+      // REGISTER
+      // =========================
+
+      if (isRegister) {
+        const response = await fetch(`${API}/accounts/signup/`, {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
           },
           body: JSON.stringify({
-            username: username,
-            password: password,
+            username: username.trim(),
+            password,
+            role,
           }),
+        });
+
+        const data = await response.json();
+
+        if (!response.ok) {
+          throw new Error(
+            data.error || data.message || "Registration failed"
+          );
         }
-      );
+
+        alert("Registration successful! Please login.");
+
+        setIsRegister(false);
+        setPassword("");
+        setStatus("idle");
+        return;
+      }
+
+      // =========================
+      // LOGIN
+      // =========================
+
+      const response = await fetch(`${API}/accounts/token/`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          username: username.trim(),
+          password,
+        }),
+      });
 
       const data = await response.json();
 
-      if (response.ok) {
-        localStorage.setItem("access_token", data.access);
+      if (!response.ok) {
+        throw new Error(
+          data.detail || "Invalid username or password"
+        );
+      }
 
-        if (data.refresh) {
-          localStorage.setItem("refresh_token", data.refresh);
-        }
+      // Store JWT tokens
+      localStorage.setItem("access_token", data.access);
 
-        setStatus("done");
+      if (data.refresh) {
+        localStorage.setItem("refresh_token", data.refresh);
+      }
 
+      // =========================
+      // GET USER ROLE
+      // =========================
+
+      const roleResponse = await fetch(`${API}/accounts/role/`, {
+        method: "GET",
+        headers: {
+          Authorization: `Bearer ${data.access}`,
+        },
+      });
+
+      const roleData = await roleResponse.json();
+
+      if (!roleResponse.ok) {
+        localStorage.removeItem("access_token");
+        localStorage.removeItem("refresh_token");
+
+        throw new Error(
+          roleData.error ||
+            "User role not found. Please check your account role."
+        );
+      }
+
+      localStorage.setItem("user_role", roleData.role);
+
+      setStatus("done");
+
+      // Redirect according to role
+      if (roleData.role === "recruiter") {
+        window.location.href = "/recruiter-dashboard";
+      } else if (roleData.role === "student") {
         window.location.href = "/dashboard";
       } else {
-        setStatus("idle");
-        alert("Invalid username or password");
+        localStorage.removeItem("access_token");
+        localStorage.removeItem("refresh_token");
+        localStorage.removeItem("user_role");
+
+        throw new Error("Invalid user role.");
       }
     } catch (error) {
       setStatus("idle");
-      alert("Backend server is not running");
-      console.log(error);
+      alert(error.message || "Something went wrong.");
+      console.error(error);
     }
   };
 
@@ -328,7 +407,7 @@ function Login() {
         .pp-card .pp-sub {
           font-size: 14px;
           color: #8792A6;
-          margin: 0 0 32px 0;
+          margin: 0 0 26px 0;
         }
 
         .pp-field {
@@ -345,10 +424,6 @@ function Login() {
           transition: color 0.2s ease;
         }
 
-        .pp-field:focus-within .pp-field-icon {
-          color: #F2B84B;
-        }
-
         .pp-field input {
           width: 100%;
           background: #121B2E;
@@ -359,10 +434,7 @@ function Login() {
           color: #EDF1F8;
           font-family: 'Inter', sans-serif;
           outline: none;
-          transition:
-            border-color 0.2s ease,
-            box-shadow 0.2s ease,
-            background 0.2s ease;
+          transition: border-color 0.2s ease, box-shadow 0.2s ease;
         }
 
         .pp-field input::placeholder {
@@ -373,6 +445,18 @@ function Login() {
           border-color: #F2B84B;
           background: #141F36;
           box-shadow: 0 0 0 3.5px rgba(242,184,75,0.12);
+        }
+
+        .pp-select {
+          width: 100%;
+          background: #121B2E;
+          border: 1px solid rgba(255,255,255,0.09);
+          border-radius: 10px;
+          padding: 16px;
+          font-size: 14px;
+          color: #EDF1F8;
+          font-family: 'Inter', sans-serif;
+          outline: none;
         }
 
         .pp-eye-btn {
@@ -386,11 +470,6 @@ function Login() {
           cursor: pointer;
           padding: 4px;
           display: flex;
-          transition: color 0.2s ease;
-        }
-
-        .pp-eye-btn:hover {
-          color: #C7CEDB;
         }
 
         .pp-row {
@@ -403,14 +482,11 @@ function Login() {
           font-size: 13px;
           color: #8792A6;
           text-decoration: none;
-          border-bottom: 1px solid transparent;
-          transition: color 0.2s ease, border-color 0.2s ease;
           cursor: pointer;
         }
 
         .pp-forgot:hover {
           color: #F2B84B;
-          border-color: rgba(242,184,75,0.5);
         }
 
         .pp-submit {
@@ -428,25 +504,18 @@ function Login() {
           align-items: center;
           justify-content: center;
           gap: 8px;
-          transition:
-            transform 0.15s ease,
-            box-shadow 0.2s ease,
-            filter 0.2s ease;
+          transition: transform 0.15s ease, box-shadow 0.2s ease;
           box-shadow: 0 8px 24px rgba(242,184,75,0.18);
         }
 
-        .pp-submit:hover {
+        .pp-submit:hover:not(:disabled) {
           transform: translateY(-1px);
           box-shadow: 0 10px 28px rgba(242,184,75,0.3);
-          filter: brightness(1.04);
-        }
-
-        .pp-submit:active {
-          transform: translateY(0px) scale(0.99);
         }
 
         .pp-submit:disabled {
-          cursor: default;
+          cursor: not-allowed;
+          opacity: 0.8;
         }
 
         .pp-spinner {
@@ -489,20 +558,27 @@ function Login() {
           color: #8792A6;
         }
 
-        .pp-signup a {
+        .pp-signup button {
+          background: none;
+          border: none;
+          padding: 0;
           color: #F2B84B;
-          text-decoration: none;
+          font: inherit;
           font-weight: 500;
           cursor: pointer;
         }
 
-        .pp-signup a:hover {
+        .pp-signup button:hover {
           text-decoration: underline;
         }
 
         @media (max-width: 860px) {
           .pp-left {
             display: none;
+          }
+
+          .pp-right {
+            padding: 24px;
           }
         }
       `}</style>
@@ -523,8 +599,8 @@ function Login() {
           </h1>
 
           <p>
-            Track applications, interviews and offers from every recruiter on
-            campus, in one place.
+            Track applications, interviews and offers from every recruiter
+            on campus, in one place.
           </p>
         </div>
 
@@ -560,11 +636,27 @@ function Login() {
             Student &amp; Recruiter Access
           </div>
 
-          <h2>Welcome back</h2>
+          <h2>{isRegister ? "Create your account" : "Welcome back"}</h2>
 
           <p className="pp-sub">
-            Sign in to continue to your dashboard.
+            {isRegister
+              ? "Register to start using the placement platform."
+              : "Sign in to continue to your dashboard."}
           </p>
+
+          {isRegister && (
+            <div className="pp-field">
+              <select
+                className="pp-select"
+                value={role}
+                onChange={(e) => setRole(e.target.value)}
+                aria-label="Select account role"
+              >
+                <option value="student">Student</option>
+                <option value="recruiter">Recruiter</option>
+              </select>
+            </div>
+          )}
 
           <div className="pp-field">
             <User size={17} className="pp-field-icon" />
@@ -587,29 +679,34 @@ function Login() {
               placeholder="Password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              autoComplete="current-password"
+              autoComplete={isRegister ? "new-password" : "current-password"}
               style={{ paddingRight: "44px" }}
               required
+              minLength={isRegister ? 8 : undefined}
             />
 
             <button
               type="button"
               className="pp-eye-btn"
               onClick={() => setShowPassword((s) => !s)}
+              aria-label={showPassword ? "Hide password" : "Show password"}
             >
-              {showPassword ? (
-                <EyeOff size={17} />
-              ) : (
-                <Eye size={17} />
-              )}
+              {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
             </button>
           </div>
 
-          <div className="pp-row">
-            <a className="pp-forgot">
-              Forgot password?
-            </a>
-          </div>
+          {!isRegister && (
+            <div className="pp-row">
+              <a
+                className="pp-forgot"
+                onClick={() =>
+                  alert("Please contact the administrator to reset your password.")
+                }
+              >
+                Forgot password?
+              </a>
+            </div>
+          )}
 
           <button
             type="submit"
@@ -618,14 +715,12 @@ function Login() {
           >
             {status === "idle" && (
               <>
-                Login
+                {isRegister ? "Create Account" : "Login"}
                 <ArrowRight size={16} />
               </>
             )}
 
-            {status === "loading" && (
-              <span className="pp-spinner" />
-            )}
+            {status === "loading" && <span className="pp-spinner" />}
 
             {status === "done" && (
               <>
@@ -637,20 +732,30 @@ function Login() {
 
           <div className="pp-divider">
             <span className="pp-line" />
-            <span>NEW HERE</span>
+            <span>{isRegister ? "ALREADY REGISTERED?" : "NEW HERE"}</span>
             <span className="pp-line" />
           </div>
 
           <div className="pp-signup">
-            Don't have an account?{" "}
-            <a>Register with your college ID</a>
+            {isRegister ? "Already have an account? " : "Don't have an account? "}
+
+            <button
+              type="button"
+              onClick={() => {
+                setIsRegister((prev) => !prev);
+                setStatus("idle");
+                setPassword("");
+                setShowPassword(false);
+              }}
+            >
+              {isRegister ? "Login here" : "Register here"}
+            </button>
           </div>
         </form>
       </div>
     </div>
   );
 }
-
 
 // =========================
 // RESUME ANALYZER
@@ -671,6 +776,7 @@ function ResumeAnalyzer() {
     setErrorMsg("");
     setText("");
     setAnalysis(null);
+    setAtsScore(null);
 
     if (!file) return;
 
@@ -685,16 +791,13 @@ function ResumeAnalyzer() {
   };
 
   const handleFileChange = (e) => {
-    const file = e.target.files[0];
-    handleFile(file);
+    handleFile(e.target.files[0]);
   };
 
   const handleDrop = (e) => {
     e.preventDefault();
     setDragActive(false);
-
-    const file = e.dataTransfer.files[0];
-    handleFile(file);
+    handleFile(e.dataTransfer.files[0]);
   };
 
   const scanResume = async () => {
@@ -707,40 +810,41 @@ function ResumeAnalyzer() {
     setErrorMsg("");
     setText("");
     setAnalysis(null);
+    setAtsScore(null);
 
     const formData = new FormData();
     formData.append("resume", resume);
 
     try {
-      const response = await fetch(
-        "http://127.0.0.1:8000/api/ai/analyze-resume/",
-        {
-          method: "POST",
-          body: formData,
-        }
-      );
+      const token = localStorage.getItem("access_token");
+
+      const response = await fetch(`${API}/ai/analyze-resume/`, {
+        method: "POST",
+        headers: token
+          ? { Authorization: `Bearer ${token}` }
+          : {},
+        body: formData,
+      });
 
       const data = await response.json();
 
-      if (response.ok) {
-        setText(data.text || "");
-        setAnalysis(data.nlp || null);
-        setAtsScore(data.ats_score ?? null);
-
-        console.log("NLP RESULT:", data.nlp);
-        console.log("ATS SCORE:", data.ats_score);
-
-        setStatus("done");
-       }else {
-        setStatus("error");
-        setErrorMsg(data.error || "Something went wrong.");
+      if (!response.ok) {
+        throw new Error(data.error || data.detail || "Something went wrong.");
       }
-    } catch (error) {
-      console.log(error);
 
+      setText(data.text || "");
+      setAnalysis(data.nlp || null);
+      setAtsScore(data.ats_score ?? null);
+      setStatus("done");
+
+      console.log("NLP RESULT:", data.nlp);
+      console.log("ATS SCORE:", data.ats_score);
+    } catch (error) {
+      console.error(error);
       setStatus("error");
       setErrorMsg(
-        "Unable to connect with backend. Make sure Django server is running."
+        error.message ||
+          "Unable to connect with backend. Make sure Django is running."
       );
     }
   };
@@ -755,15 +859,7 @@ function ResumeAnalyzer() {
         padding: "40px",
       }}
     >
-      <div
-        style={{
-          maxWidth: "900px",
-          margin: "0 auto",
-        }}
-      >
-
-        {/* Back button */}
-
+      <div style={{ maxWidth: "900px", margin: "0 auto" }}>
         <Link
           to="/dashboard"
           style={{
@@ -779,9 +875,6 @@ function ResumeAnalyzer() {
           <ArrowLeft size={17} />
           Back to Dashboard
         </Link>
-
-
-        {/* Heading */}
 
         <div style={{ marginBottom: "30px" }}>
           <div
@@ -807,20 +900,11 @@ function ResumeAnalyzer() {
             AI Resume Analyzer
           </h1>
 
-          <p
-            style={{
-              color: "#8792A6",
-              margin: 0,
-              fontSize: "15px",
-            }}
-          >
-            Upload your resume and let our system extract important
-            information from it.
+          <p style={{ color: "#8792A6", margin: 0, fontSize: "15px" }}>
+            Upload your resume and let our system extract important information
+            from it.
           </p>
         </div>
-
-
-        {/* Upload box */}
 
         <div
           onDragOver={(e) => {
@@ -829,7 +913,7 @@ function ResumeAnalyzer() {
           }}
           onDragLeave={() => setDragActive(false)}
           onDrop={handleDrop}
-          onClick={() => inputRef.current.click()}
+          onClick={() => inputRef.current?.click()}
           style={{
             border: dragActive
               ? "2px solid #F2B84B"
@@ -845,7 +929,7 @@ function ResumeAnalyzer() {
           <input
             ref={inputRef}
             type="file"
-            accept=".pdf"
+            accept=".pdf,application/pdf"
             onChange={handleFileChange}
             style={{ display: "none" }}
           />
@@ -867,13 +951,7 @@ function ResumeAnalyzer() {
                 {resume.name}
               </h3>
 
-              <p
-                style={{
-                  color: "#8792A6",
-                  margin: 0,
-                  fontSize: "13px",
-                }}
-              >
+              <p style={{ color: "#8792A6", margin: 0, fontSize: "13px" }}>
                 PDF selected successfully
               </p>
             </>
@@ -894,21 +972,12 @@ function ResumeAnalyzer() {
                 Upload your resume
               </h3>
 
-              <p
-                style={{
-                  color: "#8792A6",
-                  margin: 0,
-                  fontSize: "13px",
-                }}
-              >
+              <p style={{ color: "#8792A6", margin: 0, fontSize: "13px" }}>
                 Drag & drop your PDF here or click to browse
               </p>
             </>
           )}
         </div>
-
-
-        {/* Error */}
 
         {errorMsg && (
           <div
@@ -925,9 +994,6 @@ function ResumeAnalyzer() {
             {errorMsg}
           </div>
         )}
-
-
-        {/* Scan button */}
 
         <button
           onClick={scanResume}
@@ -946,10 +1012,7 @@ function ResumeAnalyzer() {
             fontFamily: "Sora, sans-serif",
             fontWeight: "600",
             fontSize: "15px",
-            cursor:
-              !resume || status === "loading"
-                ? "not-allowed"
-                : "pointer",
+            cursor: !resume || status === "loading" ? "not-allowed" : "pointer",
             display: "flex",
             alignItems: "center",
             justifyContent: "center",
@@ -960,9 +1023,7 @@ function ResumeAnalyzer() {
             <>
               <Loader2
                 size={18}
-                style={{
-                  animation: "spin 1s linear infinite",
-                }}
+                style={{ animation: "spin 1s linear infinite" }}
               />
               Analyzing Resume...
             </>
@@ -973,85 +1034,83 @@ function ResumeAnalyzer() {
             </>
           )}
         </button>
-{status === "done" && atsScore !== null && (
-  <div
-    style={{
-      marginTop: "30px",
-      background: "#121B2E",
-      borderRadius: "14px",
-      padding: "25px",
-      border: "1px solid rgba(255,255,255,0.08)",
-    }}
-  >
-    <div
-      style={{
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "space-between",
-      }}
-    >
-      <div>
-        <h2
-          style={{
-            margin: 0,
-            fontFamily: "Sora, sans-serif",
-            fontSize: "20px",
-          }}
-        >
-          ATS Resume Score
-        </h2>
 
-        <p
-          style={{
-            color: "#8792A6",
-            marginTop: "8px",
-            fontSize: "14px",
-          }}
-        >
-          Resume compatibility score based on important sections and skills.
-        </p>
-      </div>
+        {status === "done" && atsScore !== null && (
+          <div
+            style={{
+              marginTop: "30px",
+              background: "#121B2E",
+              borderRadius: "14px",
+              padding: "25px",
+              border: "1px solid rgba(255,255,255,0.08)",
+            }}
+          >
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: "20px",
+              }}
+            >
+              <div>
+                <h2
+                  style={{
+                    margin: 0,
+                    fontFamily: "Sora, sans-serif",
+                    fontSize: "20px",
+                  }}
+                >
+                  ATS Resume Score
+                </h2>
 
-      <div
-        style={{
-          fontSize: "36px",
-          fontWeight: "700",
-          color: "#F2B84B",
-        }}
-      >
-        {atsScore}/100
-      </div>
-    </div>
+                <p
+                  style={{
+                    color: "#8792A6",
+                    marginTop: "8px",
+                    fontSize: "14px",
+                  }}
+                >
+                  Resume compatibility score based on important sections and
+                  skills.
+                </p>
+              </div>
 
-    <div
-      style={{
-        marginTop: "20px",
-        height: "10px",
-        background: "#0A0F1E",
-        borderRadius: "10px",
-        overflow: "hidden",
-      }}
-    >
-      <div
-        style={{
-          width: `${atsScore}%`,
-          height: "100%",
-          background: "#F2B84B",
-          borderRadius: "10px",
-          transition: "width 0.5s ease",
-        }}
-      />
-    </div>
-  </div>
-)}
+              <div
+                style={{
+                  fontSize: "36px",
+                  fontWeight: "700",
+                  color: "#F2B84B",
+                }}
+              >
+                {atsScore}/100
+              </div>
+            </div>
 
-        {/* ========================= */}
-        {/* TECHNICAL SKILLS */}
-        {/* ========================= */}
+            <div
+              style={{
+                marginTop: "20px",
+                height: "10px",
+                background: "#0A0F1E",
+                borderRadius: "10px",
+                overflow: "hidden",
+              }}
+            >
+              <div
+                style={{
+                  width: `${Math.max(0, Math.min(100, atsScore))}%`,
+                  height: "100%",
+                  background: "#F2B84B",
+                  borderRadius: "10px",
+                  transition: "width 0.5s ease",
+                }}
+              />
+            </div>
+          </div>
+        )}
 
         {status === "done" &&
-          analysis &&
-          analysis.skills &&
+          analysis?.skills &&
           analysis.skills.length > 0 && (
             <div
               style={{
@@ -1083,13 +1142,7 @@ function ResumeAnalyzer() {
                 </h2>
               </div>
 
-              <div
-                style={{
-                  display: "flex",
-                  flexWrap: "wrap",
-                  gap: "10px",
-                }}
-              >
+              <div style={{ display: "flex", flexWrap: "wrap", gap: "10px" }}>
                 {analysis.skills.map((skill, index) => (
                   <span
                     key={index}
@@ -1109,14 +1162,8 @@ function ResumeAnalyzer() {
             </div>
           )}
 
-
-        {/* ========================= */}
-        {/* NO SKILLS FOUND */}
-        {/* ========================= */}
-
         {status === "done" &&
-          analysis &&
-          analysis.skills &&
+          analysis?.skills &&
           analysis.skills.length === 0 && (
             <div
               style={{
@@ -1131,11 +1178,6 @@ function ResumeAnalyzer() {
               No technical skills detected in this resume.
             </div>
           )}
-
-
-        {/* ========================= */}
-        {/* EXTRACTED TEXT */}
-        {/* ========================= */}
 
         {status === "done" && (
           <div
@@ -1185,39 +1227,46 @@ function ResumeAnalyzer() {
             </div>
           </div>
         )}
-
       </div>
 
       <style>{`
         @keyframes spin {
-          from {
-            transform: rotate(0deg);
-          }
-
-          to {
-            transform: rotate(360deg);
-          }
+          from { transform: rotate(0deg); }
+          to { transform: rotate(360deg); }
         }
       `}</style>
     </div>
   );
 }
 
+// =========================
+// RECRUITER DASHBOARD PLACEHOLDER
+// =========================
+
 
 // =========================
 // PROTECTED ROUTE
 // =========================
 
-function ProtectedRoute({ children }) {
+function ProtectedRoute({ children, allowedRoles }) {
   const token = localStorage.getItem("access_token");
+  const role = localStorage.getItem("user_role");
 
   if (!token) {
     return <Navigate to="/" replace />;
   }
 
+  if (allowedRoles && !allowedRoles.includes(role)) {
+    return (
+      <Navigate
+        to={role === "recruiter" ? "/recruiter-dashboard" : "/dashboard"}
+        replace
+      />
+    );
+  }
+
   return children;
 }
-
 
 // =========================
 // APP
@@ -1227,58 +1276,56 @@ function App() {
   return (
     <BrowserRouter>
       <Routes>
-
-        {/* Login */}
-
-        <Route
-          path="/"
-          element={<Login />}
-        />
-
-
-        {/* Dashboard */}
+        <Route path="/" element={<Login />} />
+        <Route path="/mock-interview" element={<MockInterview />} />
 
         <Route
           path="/dashboard"
           element={
-            <ProtectedRoute>
+            <ProtectedRoute allowedRoles={["student"]}>
               <Dashboard />
             </ProtectedRoute>
           }
         />
 
-
-        {/* Jobs */}
-
         <Route
           path="/jobs"
           element={
-            <ProtectedRoute>
+            <ProtectedRoute allowedRoles={["student"]}>
               <Jobs />
             </ProtectedRoute>
           }
         />
 
-
-        {/* AI Resume Analyzer */}
-
         <Route
           path="/resume-analyzer"
           element={
-            <ProtectedRoute>
+            <ProtectedRoute allowedRoles={["student"]}>
               <ResumeAnalyzer />
             </ProtectedRoute>
           }
         />
 
-
-        {/* Anything else */}
-
         <Route
-          path="*"
-          element={<Navigate to="/" replace />}
+          path="/recruiter-dashboard"
+          element={
+            <ProtectedRoute allowedRoles={["recruiter"]}>
+              <RecruiterDashboard />
+            </ProtectedRoute>
+          }
         />
 
+        <Route
+          path="/recruiter/post-job"
+          element={
+            <ProtectedRoute allowedRoles={["recruiter"]}>
+              <PostJob />
+            </ProtectedRoute>
+          }
+        />
+        
+
+        <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </BrowserRouter>
   );

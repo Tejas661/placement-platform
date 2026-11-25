@@ -137,43 +137,45 @@ function Jobs() {
     return list;
   }, [jobs, query, activeLocation, sortBy]);
 
-  const applyJob = async (jobId) => {
-    const token = localStorage.getItem("access_token");
 
-    if (!token) {
-      alert("Please login first");
-      return;
-    }
+const applyJob = async (jobId) => {
+  const token = localStorage.getItem("access_token");
 
-    try {
-      const response = await fetch(
-        `http://127.0.0.1:8000/api/jobs/${jobId}/apply/`,
-        {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${token}`,
-            "Content-Type": "application/json",
-          },
-        }
-      );
+  if (!token) {
+    alert("Please login first");
+    return;
+  }
 
-      const data = await response.json();
-
-      if (response.ok) {
-        setApplied((prev) => ({
-          ...prev,
-          [jobId]: true,
-        }));
-
-        alert("Applied successfully!");
-      } else {
-        alert(data.error || "Unable to apply");
+  try {
+    const response = await fetch(
+      `http://127.0.0.1:8000/api/jobs/apply/${jobId}/`,
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+        },
       }
-    } catch (error) {
-      console.log(error);
-      alert("Backend server is not running");
+    );
+
+    const data = await response.json();
+
+    if (response.ok) {
+      setApplied((prev) => ({
+        ...prev,
+        [jobId]: true,
+      }));
+
+      alert("Applied successfully!");
+    } else {
+      alert(data.error || "Unable to apply");
     }
-  };
+  } catch (error) {
+    console.log(error);
+    alert("Backend server is not running");
+  }
+};
+
 
   return (
     <div style={styles.page}>
