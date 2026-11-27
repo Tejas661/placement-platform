@@ -142,6 +142,7 @@ MAX_RESUME_SIZE_MB = 5
 
 # REST framework
 REST_FRAMEWORK = {
+    "EXCEPTION_HANDLER": "backend.exceptions.json_exception_handler",
     "DEFAULT_AUTHENTICATION_CLASSES": (
         "rest_framework_simplejwt.authentication.JWTAuthentication",
     ),
@@ -156,7 +157,7 @@ REST_FRAMEWORK = {
         "anon": "60/min",
         "user": "240/min",
         "auth": "10/min",   # login / signup
-        "ai": "20/hour",    # Gemini calls
+        "ai": "40/hour",    # Gemini calls (questions, evaluation, observer)
     },
 }
 

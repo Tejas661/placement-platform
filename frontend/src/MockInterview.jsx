@@ -2,9 +2,10 @@ import { useState, useRef, useEffect, useMemo } from "react";
 import { Navigate } from "react-router-dom";
 import CameraPanel from "./CameraPanel";
 import ProctorGate from "./ProctorGate";
+import InterviewSetup from "./InterviewSetup";
 import { api } from "./api";
 
-const QUESTIONS = [
+const DEFAULT_QUESTIONS = [
   "Tell me about yourself.",
   "What are your biggest strengths?",
   "Describe a challenge you faced and how you solved it.",
@@ -182,7 +183,7 @@ function analyze(text, seconds) {
   return { words, fillers, wpm, score, tip };
 }
 
-function MockInterview() {
+function MockInterview({ questions: QUESTIONS = DEFAULT_QUESTIONS }) {
   const [index, setIndex] = useState(0);
   const [answers, setAnswers] = useState(() => QUESTIONS.map(() => ""));
   const [scores, setScores] = useState(QUESTIONS.map(() => null));
@@ -499,6 +500,26 @@ function MockInterview() {
   );
 }
 
+// Step 1: choose a domain. Step 2: take the interview with those questions.
+function InterviewFlow() {
+  const [setup, setSetup] = useState(null);
+  const [showNote, setShowNote] = useState(true);
+
+  if (!setup) return <InterviewSetup onStart={setSetup} />;
+
+  return (
+    <>
+      <style>{`.isu-note{position:fixed;top:56px;left:50%;transform:translateX(-50%);z-index:850;max-width:92vw;padding:10px 16px;border-radius:12px;  background:rgba(255,206,92,.14);border:1px solid rgba(255,206,92,.5);color:#ffe0a0;font:13px 'Space Grotesk',Arial,sans-serif;cursor:pointer}`}</style>
+      {setup.source === "bank" && showNote && (
+        <div className="isu-note" role="status" onClick={() => setShowNote(false)}>
+          AI is not available right now, so standard {setup.label} questions are used. (click to hide)
+        </div>
+      )}
+      <MockInterview key={setup.questions.join("|")} questions={setup.questions} />
+    </>
+  );
+}
+
 export default function MockInterviewPage() {
   // the interview belongs to a logged-in student account
   if (!localStorage.getItem("access_token")) return <Navigate to="/" replace />;
@@ -507,7 +528,7 @@ export default function MockInterviewPage() {
 
   return (
     <ProctorGate>
-      <MockInterview />
+      <InterviewFlow />
     </ProctorGate>
   );
 }

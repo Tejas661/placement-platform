@@ -294,3 +294,179 @@ class ProctorTests(APITestCase):
 
         self.client.force_authenticate(self.student)
         self.assertEqual(self.client.get(f"/api/ai/proctor/job/{self.job.id}/").status_code, 403)
+
+
+class QuestionTests(APITestCase):
+    def setUp(self):
+        self.user = User.objects.create_user("stu", password="Str0ng-pass-123")
+        UserRole.objects.create(user=self.user, role="student")
+        self.client.force_authenticate(self.user)
+
+    def ask(self, **body):
+        return self.client.post("/api/ai/questions/", body, format="json")
+
+    def test_requires_login(self):
+        self.client.force_authenticate(None)
+        self.assertEqual(self.ask(domain="software").status_code, 401)
+
+    def test_lists_domains(self):
+        res = self.client.get("/api/ai/domains/")
+        self.assertEqual(res.status_code, 200)
+        self.assertIn("software", [d["key"] for d in res.data])
+
+    def test_bank_is_used_without_api_key(self):
+        with self.settings(GEMINI_API_KEY=None):
+            res = self.ask(domain="data_ai", count=4)
+        self.assertEqual(res.data["source"], "bank")
+        self.assertEqual(len(res.data["questions"]), 4)
+        self.assertIn("data", res.data["label"].lower())
+
+    def test_ai_questions_are_used_and_cleaned(self):
+        fake = json.dumps({"questions": ["Q one?", "  Q two?  ", "", "Q three?", "Q four?"]})
+        with self.settings(GEMINI_API_KEY="k"), patch("ai.questions.call_gemini_json", return_value=fake):
+            res = self.ask(domain="web", level="experienced", count=5)
+        self.assertEqual(res.data["source"], "ai")
+        self.assertEqual(res.data["questions"], ["Q one?", "Q two?", "Q three?", "Q four?"])
+
+    def test_ai_failure_falls_back_to_bank(self):
+        with self.settings(GEMINI_API_KEY="k"), patch(
+            "ai.questions.call_gemini_json", side_effect=RuntimeError("boom")
+        ):
+            res = self.ask(domain="finance", count=5)
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res.data["source"], "bank")
+        self.assertEqual(len(res.data["questions"]), 5)
+
+    def test_unusable_ai_answer_falls_back(self):
+        with self.settings(GEMINI_API_KEY="k"), patch(
+            "ai.questions.call_gemini_json", return_value='{"questions": ["only one"]}'
+        ):
+            res = self.ask(domain="hr")
+        self.assertEqual(res.data["source"], "bank")
+
+    def test_validation(self):
+        self.assertEqual(self.ask().status_code, 400)
+        self.assertEqual(self.ask(domain="astrology").status_code, 400)
+        self.assertEqual(self.ask(domain="hr", level="god").status_code, 400)
+        self.assertEqual(self.ask(domain="hr", count="many").status_code, 400)
+
+    def test_count_is_clamped(self):
+        with self.settings(GEMINI_API_KEY=None):
+            self.assertEqual(len(self.ask(domain="software", count=99).data["questions"]), 6)
+            self.assertEqual(len(self.ask(domain="software", count=1).data["questions"]), 3)
+
+    def test_job_based_questions_use_its_skills(self):
+        from datetime import timedelta
+        from django.utils import timezone
+        from jobs.models import Job
+
+        recruiter = User.objects.create_user("rec", password="Str0ng-pass-123")
+        job = Job.objects.create(
+            owner=recruiter, title="Backend Dev", company="Acme", location="Pune",
+            description="d", required_skills="python, django", salary="5",
+            deadline=timezone.localdate() + timedelta(days=3),
+        )
+        with self.settings(GEMINI_API_KEY=None):
+            res = self.ask(job_id=job.id, count=4)
+        self.assertEqual(res.data["label"], "Backend Dev")
+        text = " ".join(res.data["questions"]).lower()
+        self.assertIn("python", text)
+        self.assertIn("django", text)
+        self.assertEqual(self.ask(job_id=9999).status_code, 404)
+
+
+class ResumeRobustnessTests(APITestCase):
+    def setUp(self):
+        self.user = User.objects.create_user("stu", password="Str0ng-pass-123")
+        UserRole.objects.create(user=self.user, role="student")
+        self.client.force_authenticate(self.user)
+
+    def upload(self):
+        f = SimpleUploadedFile("r.pdf", make_pdf(RESUME), content_type="application/pdf")
+        return self.client.post("/api/ai/analyze-resume/", {"resume": f}, format="multipart")
+
+    def test_one_broken_page_does_not_break_the_resume(self):
+        from pypdf import PageObject
+        good = PageObject.extract_text
+
+        calls = {"n": 0}
+
+        def flaky(self_page, *a, **k):
+            calls["n"] += 1
+            if calls["n"] == 1:
+                raise RuntimeError("weird font")
+            return good(self_page, *a, **k)
+
+        with patch.object(PageObject, "extract_text", flaky):
+            res = self.upload()
+        # the only page failed -> friendly 400, never a 500
+        self.assertEqual(res.status_code, 400)
+        self.assertIn("No readable text", res.data["error"])
+
+    def test_broken_characters_do_not_crash_the_response(self):
+        from pypdf import PageObject
+
+        bad_text = RESUME + " broken \ud835 char \x00 end"
+        with patch.object(PageObject, "extract_text", lambda *a, **k: bad_text):
+            res = self.upload()
+        self.assertEqual(res.status_code, 200)
+        res.render() if hasattr(res, "render") else None  # JSON must be producible
+        self.assertNotIn("\x00", res.data["text"])
+
+    def test_unexpected_error_returns_json_not_html(self):
+        with patch("ai.views.process_resume", side_effect=RuntimeError("boom")):
+            res = self.upload()
+        self.assertEqual(res.status_code, 500)
+        self.assertEqual(res["Content-Type"], "application/json")
+        self.assertIn("error", res.data)
+        self.assertNotIn("boom", json.dumps(res.data))
+
+
+class ResumeAiReviewTests(APITestCase):
+    def setUp(self):
+        self.user = User.objects.create_user("stu", password="Str0ng-pass-123")
+        UserRole.objects.create(user=self.user, role="student")
+        self.client.force_authenticate(self.user)
+
+    def upload(self, text=RESUME, **extra):
+        f = SimpleUploadedFile("r.pdf", make_pdf(text), content_type="application/pdf")
+        return self.client.post("/api/ai/analyze-resume/", {"resume": f, **extra}, format="multipart")
+
+    REVIEW = json.dumps({
+        "summary": "Strong backend resume.", "domain": "Backend Development",
+        "strengths": ["Real project with numbers"], "weaknesses": ["No summary"],
+        "rewrites": [{"original": "Developed REST APIs.", "improved": "Built 12 REST APIs serving [X] users."}],
+        "missing_keywords": ["kubernetes"], "target_fit": 72, "target_note": "Good fit, missing Kubernetes.",
+    })
+
+    def test_different_resumes_get_different_scores_and_facts(self):
+        strong = self.upload().data
+        weak = self.upload("Ravi Kumar. I am hard working. I know computer. Worked on many things in the office.").data
+        self.assertGreater(strong["ats_score"], weak["ats_score"] + 30)
+        self.assertNotEqual(strong["preview"], weak["preview"])
+        self.assertGreater(strong["word_count"], weak["word_count"])
+        self.assertNotEqual(strong["nlp"]["skills"], weak["nlp"]["skills"])
+
+    def test_ai_review_is_returned_with_pasted_job(self):
+        with self.settings(GEMINI_API_KEY="k"), patch("ai.views.call_gemini_json", return_value=self.REVIEW):
+            res = self.upload(job_description="Looking for a Python and Django developer with Kubernetes.")
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res.data["ai_review"]["domain"], "Backend Development")
+        self.assertEqual(res.data["ai_review"]["rewrites"][0]["original"], "Developed REST APIs.")
+        match = res.data["job_match"]
+        self.assertEqual(match["ai_fit"], 72)
+        self.assertIn("python", match["matched_skills"])
+        self.assertIsNone(res.data["ai_error"])
+
+    def test_ai_failure_still_returns_the_ats_score(self):
+        with self.settings(GEMINI_API_KEY="k"), patch("ai.views.call_gemini_json", side_effect=RuntimeError("x")):
+            res = self.upload()
+        self.assertEqual(res.status_code, 200)
+        self.assertIsNone(res.data["ai_review"])
+        self.assertIn("ATS score is still valid", res.data["ai_error"])
+        self.assertGreater(res.data["ats_score"], 0)
+
+    def test_pasted_description_without_known_skills_shows_no_fake_zero(self):
+        with self.settings(GEMINI_API_KEY=None):
+            res = self.upload(job_description="We need someone friendly and hard working.")
+        self.assertIsNone(res.data["job_match"]["match_percentage"])
