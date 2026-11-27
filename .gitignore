@@ -1,5 +1,21 @@
+# secrets
 .env
+
+# python
 venv/
+.venv/
 __pycache__/
 *.pyc
+
+# database & uploads
+db.sqlite3
+media/
+
+# node
 node_modules/
+dist/
+
+# misc
+*.class
+.cph/
+.DS_Store

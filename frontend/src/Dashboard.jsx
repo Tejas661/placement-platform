@@ -1,5 +1,6 @@
-import { useState,useEffect  } from "react";
+import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
+import { api } from "./api";
 import {
   Briefcase,
   Send,
@@ -9,6 +10,8 @@ import {
   ArrowRight,
   Bell,
   ChevronRight,
+  Mic,
+  FileText,
 } from "lucide-react";
 
 const STATS = [
@@ -19,30 +22,32 @@ const STATS = [
 ];
 
 const JOURNEY = ["Registered", "Applied", "Shortlisted", "Offer Received"];
-const CURRENT_STAGE = 0; // index into JOURNEY
 
 function Dashboard() {
   const navigate = useNavigate();
   const [activeStat, setActiveStat] = useState(null);
-  const [jobs, setJobs] = useState([]);
+  const [stats, setStats] = useState(null);
+  const [username, setUsername] = useState("");
+  const [loadError, setLoadError] = useState("");
 
-useEffect(() => {
-  const token = localStorage.getItem("access_token");
+  // everything below belongs to the logged-in account
+  useEffect(() => {
+    Promise.all([api.get("/accounts/role/"), api.get("/jobs/stats/")])
+      .then(([me, data]) => {
+        setUsername(me.username);
+        setStats(data);
+      })
+      .catch((err) => setLoadError(err.message));
+  }, []);
 
-  fetch("http://127.0.0.1:8000/api/jobs/", {
-    headers: {
-      Authorization: `Bearer ${token}`,
-    },
-  })
-    .then((response) => response.json())
-    .then((data) => {
-      setJobs(data);
-      console.log("Jobs:", data);
-    })
-    .catch((error) => {
-      console.log("Error fetching jobs:", error);
-    });
-}, []);
+  const values = {
+    jobs: stats?.jobs_available,
+    apps: stats?.applied,
+    shortlist: stats?.shortlisted,
+    offers: stats?.offers,
+  };
+  const stage = stats?.journey_stage ?? 0;
+
   return (
     <div className="pd-root">
       <style>{`
@@ -424,23 +429,27 @@ useEffect(() => {
         </div>
         <div className="pd-topbar-right">
           <Bell size={19} className="pd-bell" />
-          <div className="pd-avatar">S</div>
+          <div className="pd-avatar" title={username}>{(username[0] || "S").toUpperCase()}</div>
         </div>
       </div>
 
       <div className="pd-hero">
         <div className="pd-eyebrow">Student Dashboard</div>
-        <h1>Welcome to your placement portal</h1>
+        <h1>{username ? `Welcome back, ${username}` : "Welcome to your placement portal"}</h1>
         <p>Here's where your applications, shortlists and offers will show up as they happen.</p>
       </div>
+
+      {loadError && (
+        <p role="alert" style={{ margin: "0 44px 16px", color: "#ff9b8c" }}>{loadError}</p>
+      )}
 
       <div className="pd-journey">
         <div className="pd-journey-track">
           {JOURNEY.map((stage, i) => (
             <div className="pd-journey-step" key={stage}>
               <div className="pd-journey-node-wrap">
-                <div className={`pd-journey-node ${i <= CURRENT_STAGE ? "pd-done" : ""}`} />
-                <span className={`pd-journey-label ${i <= CURRENT_STAGE ? "pd-done" : ""}`}>{stage}</span>
+                <div className={`pd-journey-node ${i <= stage ? "pd-done" : ""}`} />
+                <span className={`pd-journey-label ${i <= stage ? "pd-done" : ""}`}>{stage}</span>
               </div>
               {i < JOURNEY.length - 1 && <div className="pd-journey-line" />}
             </div>
@@ -474,7 +483,7 @@ useEffect(() => {
               </div>
               <h3>{stat.title}</h3>
               <p className="pd-stat-value">
-  {stat.key === "jobs" ? jobs.length : stat.value}
+  {values[stat.key] ?? 0}
 </p>
               <p className="pd-stat-sub">{stat.label}</p>
               <div className="pd-stat-empty">{stat.empty}</div>
@@ -485,7 +494,7 @@ useEffect(() => {
 
       <div className="pd-actions">
         <h2>Quick actions</h2>
-        <p className="pd-actions-sub">Jump back into your job search.</p>
+        <p className="pd-actions-sub">Jump back into your job search and interview practice.</p>
         <div className="pd-actions-row">
           <button
   className="pd-action-btn pd-primary"
@@ -494,13 +503,13 @@ useEffect(() => {
   <Briefcase size={16} />
   View Jobs
 </button>
-          <button className="pd-action-btn">
-            <Send size={16} />
-            My Applications
+          <button className="pd-action-btn" onClick={() => navigate("/mock-interview")}>
+            <Mic size={16} />
+            Mock Interview
           </button>
-          <button className="pd-action-btn">
-            <ChevronRight size={16} />
-            Complete Profile
+          <button className="pd-action-btn" onClick={() => navigate("/resume-analyzer")}>
+            <FileText size={16} />
+            Resume Analyzer
           </button>
         </div>
       </div>

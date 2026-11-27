@@ -1,4 +1,8 @@
 import { useState, useRef, useEffect, useMemo } from "react";
+import { Navigate } from "react-router-dom";
+import CameraPanel from "./CameraPanel";
+import ProctorGate from "./ProctorGate";
+import { api } from "./api";
 
 const QUESTIONS = [
   "Tell me about yourself.",
@@ -189,7 +193,7 @@ function MockInterview() {
   const recRef = useRef(null);
   const baseRef = useRef("");
   const [feedback, setFeedback] = useState("");
-  const [evaluating, setEvaluating] = useState(false); 9
+  const [evaluating, setEvaluating] = useState(false);
   const [showSummary, setShowSummary] = useState(false);
 
   const question = QUESTIONS[index];
@@ -304,71 +308,15 @@ function MockInterview() {
     setFeedback("");
 
     try {
-      let token = localStorage.getItem("access_token");
-
-      const sendRequest = (accessToken) => {
-        return fetch("http://127.0.0.1:8000/api/ai/evaluate-answer/", {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${accessToken}`
-          },
-          body: JSON.stringify({
-            question: question,
-            answer: answer
-          })
-        });
-      };
-
-      let response = await sendRequest(token);
-
-      // Access token expire hone par refresh karo
-      if (response.status === 401) {
-        const refreshToken = localStorage.getItem("refresh_token");
-
-        const refreshResponse = await fetch(
-          "http://127.0.0.1:8000/api/accounts/token/refresh/",
-          {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json"
-            },
-            body: JSON.stringify({
-              refresh: refreshToken
-            })
-          }
-        );
-
-        const refreshData = await refreshResponse.json();
-
-        if (!refreshResponse.ok) {
-          throw new Error("Session expired. Please login again.");
-        }
-
-        token = refreshData.access;
-        localStorage.setItem("access_token", token);
-
-        // Naye token se request dobara bhejo
-        response = await sendRequest(token);
-      }
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.error || data.detail || "Evaluation failed");
-      }
+      const data = await api.post("/ai/evaluate-answer/", { question, answer });
 
       setFeedback(data.feedback);
       const scoreMatch = data.feedback.match(/(\d{1,3})\s*\/\s*100/);
+      const newScore = data.evaluation?.score ?? (scoreMatch ? Number(scoreMatch[1]) : null);
 
-      if (scoreMatch) {
-        setScores(prev =>
-          prev.map((score, i) =>
-            i === index ? Number(scoreMatch[1]) : score
-          )
-        );
+      if (newScore !== null) {
+        setScores((prev) => prev.map((score, i) => (i === index ? newScore : score)));
       }
-
 
     } catch (error) {
       alert(error.message);
@@ -420,6 +368,8 @@ function MockInterview() {
             </div>
           </div>
           <div className="mi-status" aria-live="polite">{statusText}</div>
+
+          <CameraPanel active={listening} questionKey={index} question={question} />
 
           <p className="mi-q">
             {typed}
@@ -549,4 +499,15 @@ function MockInterview() {
   );
 }
 
-export default MockInterview;
+export default function MockInterviewPage() {
+  // the interview belongs to a logged-in student account
+  if (!localStorage.getItem("access_token")) return <Navigate to="/" replace />;
+  if (localStorage.getItem("user_role") === "recruiter")
+    return <Navigate to="/recruiter-dashboard" replace />;
+
+  return (
+    <ProctorGate>
+      <MockInterview />
+    </ProctorGate>
+  );
+}

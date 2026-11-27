@@ -1,14 +1,15 @@
 from django.urls import path
-from .views import signup, login, profile, create_profile, get_profile, update_profile, get_user_role
-from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
+from rest_framework_simplejwt.views import TokenRefreshView
+
+from .views import LoginView, ProfileView, get_user_role, signup
+
 urlpatterns = [
-    path('signup/', signup),
-    path('login/', login),
-    path('token/', TokenObtainPairView.as_view()),
-    path('token/refresh/', TokenRefreshView.as_view()),
-    # path('profile/', profile),
-    path('profile/create/', create_profile),
-    path('profile/', get_profile),
-    path('profile/update/', update_profile),
-    path('role/', get_user_role),
+    path("signup/", signup),
+    path("token/", LoginView.as_view()),
+    path("token/refresh/", TokenRefreshView.as_view()),
+    path("role/", get_user_role),
+    # same profile endpoint, old URLs kept so the current frontend keeps working
+    path("profile/", ProfileView.as_view()),
+    path("profile/create/", ProfileView.as_view()),
+    path("profile/update/", ProfileView.as_view()),
 ]

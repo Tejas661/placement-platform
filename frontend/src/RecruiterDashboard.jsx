@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { api, clearSession } from "./api";
 
 /* ---------- 3D tilt card (follows the cursor) ---------- */
 function TiltCard({ children, className = "", max = 12, onClick }) {
@@ -55,39 +56,126 @@ function CountUp({ to }) {
   return <>{n}</>;
 }
 
+const STATUS_OPTIONS = [
+  ["applied", "Applied"],
+  ["shortlisted", "Shortlisted"],
+  ["rejected", "Rejected"],
+  ["offered", "Offer"],
+];
+
+const INTEGRITY_LABEL = {
+  active: "In progress",
+  completed: "Completed",
+  terminated: "Terminated",
+  abandoned: "Not finished",
+};
+
+const EVENT_LABEL = {
+  left_window: "Left the interview window or tab",
+  fullscreen_exit: "Exited full-screen mode",
+  paste: "Tried to paste text",
+  copy: "Copied text",
+  context_menu: "Opened the right-click menu",
+  offline: "Lost internet connection",
+};
+
+const formatTime = (value) =>
+  new Date(value).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+
+const formatDate = (value) =>
+  new Date(value).toLocaleDateString("en-IN", { day: "numeric", month: "short" });
+
 function RecruiterDashboard() {
   const navigate = useNavigate();
   const [jobs, setJobs] = useState([]);
+  const [stats, setStats] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [selected, setSelected] = useState(null);
+  const [applicants, setApplicants] = useState([]);
+  const [loadingApplicants, setLoadingApplicants] = useState(false);
 
-  useEffect(() => {
-    fetch("http://127.0.0.1:8000/api/jobs/")
-      .then((response) => response.json())
-      .then((data) => {
-        setJobs(data);
-      })
-      .catch((error) => {
-        console.log("Error fetching jobs:", error);
-      });
+  const loadAll = useCallback(async () => {
+    try {
+      const [jobsData, statsData] = await Promise.all([
+        api.get("/jobs/mine/"),
+        api.get("/jobs/stats/"),
+      ]);
+      setJobs(jobsData);
+      setStats(statsData);
+      setError("");
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
-  // Backend se data aaye to inhe API se set kar dena
-  const stats = [
-    { label: "Total Jobs", value: jobs.length, icon: "💼" },
-    { label: "Total Applications", value: 0, icon: "📄" },
-    { label: "Shortlisted", value: 0, icon: "⭐" },
-  ];
+  useEffect(() => {
+    loadAll();
+  }, [loadAll]);
+
+  const openApplicants = async (job) => {
+    setSelected(job);
+    setApplicants([]);
+    setLoadingApplicants(true);
+    setNotice("");
+    try {
+      setApplicants(await api.get(`/jobs/applicants/${job.id}/`));
+    } catch (err) {
+      setNotice(err.message);
+    } finally {
+      setLoadingApplicants(false);
+    }
+  };
+
+  const changeStatus = async (application, status) => {
+    try {
+      await api.patch(`/jobs/applications/${application.application_id}/status/`, { status });
+      setApplicants((list) =>
+        list.map((a) =>
+          a.application_id === application.application_id ? { ...a, status } : a
+        )
+      );
+      setNotice(`${application.username} marked as ${status}.`);
+      loadAll(); // refresh the numbers at the top
+    } catch (err) {
+      setNotice(err.message);
+    }
+  };
+
+  const deleteJob = async (job) => {
+    if (!window.confirm(`Delete "${job.title}"? Its applications will be deleted too.`)) return;
+    try {
+      await api.del(`/jobs/delete/${job.id}/`);
+      if (selected?.id === job.id) {
+        setSelected(null);
+        setApplicants([]);
+      }
+      setNotice("Job deleted.");
+      loadAll();
+    } catch (err) {
+      setNotice(err.message);
+    }
+  };
 
   const handleLogout = () => {
-    localStorage.removeItem("access_token");
-    localStorage.removeItem("refresh");
+    clearSession();
     navigate("/");
   };
+
+  const cards = [
+    { label: "Total Jobs", value: stats?.jobs_posted ?? jobs.length, icon: "💼" },
+    { label: "Total Applications", value: stats?.total_applicants ?? 0, icon: "📄" },
+    { label: "Shortlisted", value: stats?.shortlisted ?? 0, icon: "⭐" },
+    { label: "Offers", value: stats?.offers ?? 0, icon: "🎉" },
+  ];
 
   return (
     <div className="rd-root">
       <style>{css}</style>
 
-      {/* floating background orbs */}
       <span className="orb orb-a" />
       <span className="orb orb-b" />
       <span className="grid-floor" />
@@ -103,17 +191,11 @@ function RecruiterDashboard() {
       </header>
 
       <main className="rd-main">
-        {/* ---------- hero ---------- */}
         <section className="hero">
           <div className="hero-text">
             <h1>Recruiter Dashboard</h1>
-            <p className="subtitle">
-              Manage jobs and find the right candidates.
-            </p>
-            <button
-              className="btn-primary"
-              onClick={() => navigate("/recruiter/post-job")}
-            >
+            <p className="subtitle">Manage jobs and find the right candidates.</p>
+            <button className="btn-primary" onClick={() => navigate("/recruiter/post-job")}>
               + Post a Job
             </button>
           </div>
@@ -131,9 +213,10 @@ function RecruiterDashboard() {
           </div>
         </section>
 
-        {/* ---------- stats ---------- */}
+        {error && <div className="rd-alert">{error}</div>}
+
         <div className="cards">
-          {stats.map((s) => (
+          {cards.map((s) => (
             <TiltCard key={s.label} className="card stat">
               <div className="lift">
                 <span className="stat-icon">{s.icon}</span>
@@ -146,57 +229,142 @@ function RecruiterDashboard() {
           ))}
         </div>
 
-        {/* ---------- job management ---------- */}
-        <TiltCard className="card wide" max={4}>
-          <div className="lift wide-row">
-            <div>
-              <h2>Job Management</h2>
-              <p className="muted">
-                Create and manage job openings for students.
-              </p>
-            </div>
-            <button
-              className="btn-primary"
-              onClick={() => navigate("/recruiter/post-job")}
-            >
-              + Post a Job
-            </button>
+        {notice && (
+          <div className="rd-notice" role="status" onClick={() => setNotice("")}>
+            {notice}
           </div>
-        </TiltCard>
+        )}
 
-        {/* ---------- lists ---------- */}
         <div className="two-col">
-          <TiltCard className="card" max={6}>
-  <div className="lift">
-    <h2>Recent Job Openings</h2>
+          <div className="card panel">
+            <h2>Your Job Openings</h2>
+            {loading ? (
+              <p className="muted">Loading your jobs…</p>
+            ) : jobs.length === 0 ? (
+              <div className="empty">
+                <div className="empty-icon">💼</div>
+                <p>No jobs posted yet.</p>
+                <span className="muted">Post your first job to start receiving applications.</span>
+              </div>
+            ) : (
+              jobs.map((job) => (
+                <div
+                  key={job.id}
+                  className={`job-row ${selected?.id === job.id ? "active" : ""}`}
+                >
+                  <div className="job-info">
+                    <h3>{job.title}</h3>
+                    <p className="muted">
+                      {job.company} · {job.location} · {job.salary}
+                    </p>
+                    <p className="muted">
+                      Deadline {formatDate(job.deadline)}
+                      {job.is_expired && <span className="chip chip-red">Closed</span>}
+                    </p>
+                  </div>
+                  <div className="job-actions">
+                    <button className="btn-small" onClick={() => openApplicants(job)}>
+                      Applicants <span className="count">{job.applicant_count}</span>
+                    </button>
+                    <button className="btn-small danger" onClick={() => deleteJob(job)}>
+                      Delete
+                    </button>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
 
-    {jobs.length === 0 ? (
-      <p>No jobs posted yet.</p>
-    ) : (
-      jobs.map((job) => (
-        <div key={job.id} style={{ marginTop: "20px" }}>
-          <h3>{job.title}</h3>
-          <p>{job.company}</p>
-          <p>{job.location}</p>
-          <p>{job.salary}</p>
-        </div>
-      ))
-    )}
-  </div>
-</TiltCard>
+          <div className="card panel">
+            <h2>{selected ? `Applicants: ${selected.title}` : "Applicants"}</h2>
 
-          <TiltCard className="card" max={6}>
-            <div className="lift">
-              <h2>Applications</h2>
+            {!selected && (
               <div className="empty">
                 <div className="empty-icon">📬</div>
-                <p>No applications yet.</p>
-                <span className="muted">
-                  Applications received from students will appear here.
-                </span>
+                <p>Select a job to see its applicants.</p>
+                <span className="muted">Best skill matches are shown first.</span>
               </div>
-            </div>
-          </TiltCard>
+            )}
+
+            {selected && loadingApplicants && <p className="muted">Loading applicants…</p>}
+
+            {selected && !loadingApplicants && applicants.length === 0 && (
+              <div className="empty">
+                <div className="empty-icon">📭</div>
+                <p>No applications yet.</p>
+              </div>
+            )}
+
+            {applicants.map((a) => (
+              <div key={a.application_id} className="applicant">
+                <div className="applicant-top">
+                  <div>
+                    <h3>{a.username}</h3>
+                    <p className="muted">
+                      {a.course ? `${a.course}, ${a.college}` : "Profile not filled"}
+                      {a.graduation_year ? ` · ${a.graduation_year}` : ""}
+                    </p>
+                  </div>
+                  <select
+                    className={`status-select s-${a.status}`}
+                    value={a.status}
+                    onChange={(e) => changeStatus(a, e.target.value)}
+                    aria-label={`Status for ${a.username}`}
+                  >
+                    {STATUS_OPTIONS.map(([value, label]) => (
+                      <option key={value} value={value}>
+                        {label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="match">
+                  <div className="match-bar">
+                    <i style={{ width: `${a.match_percentage}%` }} />
+                  </div>
+                  <span>{Math.round(a.match_percentage)}% skill match</span>
+                </div>
+
+                <div className="chips">
+                  {a.matched_skills.map((s) => (
+                    <span key={s} className="chip chip-green">{s}</span>
+                  ))}
+                  {a.missing_skills.map((s) => (
+                    <span key={s} className="chip chip-grey">{s}</span>
+                  ))}
+                </div>
+
+                {a.integrity && (
+                  <details className={`integrity i-${a.integrity.status}`}>
+                    <summary>
+                      Interview: {INTEGRITY_LABEL[a.integrity.status]} · {a.integrity.strikes} warning
+                      {a.integrity.strikes === 1 ? "" : "s"}
+                    </summary>
+                    {a.integrity.termination_reason && (
+                      <p className="muted">{a.integrity.termination_reason}</p>
+                    )}
+                    {a.integrity.events.length === 0 ? (
+                      <p className="muted">No suspicious activity was recorded.</p>
+                    ) : (
+                      <ul>
+                        {a.integrity.events.map((e, i) => (
+                          <li key={i} className={e.counted ? "strike" : ""}>
+                            <time>{formatTime(e.at)}</time> {EVENT_LABEL[e.type] || e.type}
+                            {e.counted && <span className="chip chip-red">warning</span>}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                    <p className="muted">
+                      This report only shows browser activity. Treat it as a signal and review it
+                      yourself before deciding.
+                    </p>
+                  </details>
+                )}
+              </div>
+            ))}
+          </div>
         </div>
       </main>
     </div>
@@ -308,6 +476,45 @@ const css = `
   .cube,.orb,.shadow,.empty-icon{animation:none}
   .tilt{transition:none}
 }
+/* ---- recruiter workflow ---- */
+.rd-alert{margin-bottom:20px;padding:14px 18px;border-radius:12px;background:rgba(232,96,76,.12);border:1px solid rgba(232,96,76,.4);color:#ffb4a8}
+.rd-notice{margin-bottom:18px;padding:12px 16px;border-radius:12px;background:rgba(212,168,79,.12);border:1px solid rgba(212,168,79,.4);color:var(--gold-soft);cursor:pointer}
+.panel{position:relative}
+.job-row{display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap;padding:16px 14px;margin-top:12px;border:1px solid var(--line);border-radius:12px;transition:border-color .2s,background .2s}
+.job-row.active{border-color:var(--gold);background:rgba(212,168,79,.07)}
+.job-info h3{font-size:17px}
+.job-info p{margin:4px 0 0;font-size:14px}
+.job-actions{display:flex;gap:8px}
+.btn-small{background:transparent;color:var(--text);border:1px solid #64748b;border-radius:8px;padding:8px 14px;cursor:pointer;font-family:inherit;font-size:14px;transition:background .2s,border-color .2s}
+.btn-small:hover{background:rgba(255,255,255,.07);border-color:var(--gold)}
+.btn-small.danger:hover{border-color:#e8604c;color:#ff9b8c}
+.btn-small:focus-visible,.status-select:focus-visible{outline:2px solid var(--gold-soft);outline-offset:2px}
+.count{display:inline-block;min-width:22px;padding:1px 7px;margin-left:6px;border-radius:99px;background:var(--gold);color:#111827;font-weight:700;font-size:12px;text-align:center}
+.chip{display:inline-block;padding:3px 10px;margin:4px 6px 0 0;border-radius:99px;font-size:12px;border:1px solid transparent}
+.chip-green{background:rgba(74,222,128,.12);border-color:rgba(74,222,128,.35);color:#4ade80}
+.chip-grey{background:rgba(255,255,255,.04);border-color:#34435d;color:var(--muted);text-decoration:line-through}
+.chip-red{background:rgba(232,96,76,.14);border-color:rgba(232,96,76,.4);color:#ff9b8c;margin-left:8px}
+.applicant{margin-top:14px;padding:16px;border:1px solid var(--line);border-radius:12px}
+.applicant-top{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.applicant h3{font-size:17px}
+.applicant p{margin:4px 0 0;font-size:14px}
+.status-select{background:#121b2e;color:var(--text);border:1px solid #64748b;border-radius:8px;padding:8px 10px;font-family:inherit;font-size:14px;cursor:pointer}
+.s-shortlisted{border-color:#d4a84f;color:var(--gold-soft)}
+.s-offered{border-color:#4ade80;color:#4ade80}
+.s-rejected{border-color:#e8604c;color:#ff9b8c}
+.match{display:flex;align-items:center;gap:12px;margin-top:12px;font-size:13px;color:var(--muted)}
+.match-bar{flex:1;height:6px;border-radius:6px;background:rgba(255,255,255,.08);overflow:hidden}
+.match-bar i{display:block;height:100%;background:linear-gradient(90deg,var(--gold),#4ade80)}
+.chips{margin-top:8px}
+.integrity{margin-top:12px;padding:10px 14px;border-radius:10px;border:1px solid var(--line);font-size:14px}
+.integrity summary{cursor:pointer;font-weight:600}
+.integrity ul{margin:10px 0 0;padding:0;list-style:none}
+.integrity li{padding:5px 0;border-bottom:1px dashed #263247;color:var(--muted)}
+.integrity li.strike{color:var(--text)}
+.integrity time{display:inline-block;min-width:76px;color:var(--gold-soft);font-variant-numeric:tabular-nums}
+.i-terminated{border-color:rgba(232,96,76,.6)}
+.i-terminated summary{color:#ff9b8c}
+.i-completed summary{color:#4ade80}
 `;
 
 export default RecruiterDashboard;

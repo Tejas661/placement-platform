@@ -1,3 +1,6 @@
 from django.contrib import admin
 
-# Register your models here.
+from .models import InterviewAnswer, ResumeScan
+
+admin.site.register(InterviewAnswer)
+admin.site.register(ResumeScan)
