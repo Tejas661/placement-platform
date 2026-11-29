@@ -1,6 +1,5 @@
 import { useState, useRef, useEffect, useMemo } from "react";
 import { Navigate } from "react-router-dom";
-import CameraPanel from "./CameraPanel";
 import ProctorGate from "./ProctorGate";
 import InterviewSetup from "./InterviewSetup";
 import { api } from "./api";
@@ -19,8 +18,8 @@ const FILLERS = ["um", "uh", "like", "basically", "actually", "you know", "kind 
 const css = `
 @import url('https://fonts.googleapis.com/css2?family=Sora:wght@200;300;400;600&family=Space+Grotesk:wght@400;500;600&display=swap');
 
-.mi { --bg:#06071a; --line:rgba(150,165,255,.16); --text:#eef0ff; --muted:#8e96cc;
-  --violet:#8b5cff; --cyan:#38e1ff; --pink:#ff5ccf; --good:#4dffb0;
+.mi { --bg:#0D1410; --line:rgba(160,200,180,.16); --text:#EEF3EF; --muted:#93A79C;
+  --violet:#3FA386; --cyan:#E3B341; --pink:#E0704F; --good:#4dffb0;
   position:relative; min-height:100vh; overflow:hidden; box-sizing:border-box;
   font-family:'Space Grotesk',sans-serif; color:var(--text); background:var(--bg);
   display:flex; align-items:center; justify-content:center; padding:28px 16px; }
@@ -30,7 +29,7 @@ const css = `
 .mi-aurora { position:absolute; inset:0; pointer-events:none; }
 .mi-aurora span { position:absolute; border-radius:50%; filter:blur(90px); opacity:.55; }
 .mi-aurora span:nth-child(1){ width:520px;height:520px;background:var(--violet);top:-160px;left:-120px;animation:mi-drift 18s ease-in-out infinite alternate; }
-.mi-aurora span:nth-child(2){ width:460px;height:460px;background:#1b7cff;bottom:-180px;right:-100px;animation:mi-drift 22s ease-in-out infinite alternate-reverse; }
+.mi-aurora span:nth-child(2){ width:460px;height:460px;background:#1F6F5C;bottom:-180px;right:-100px;animation:mi-drift 22s ease-in-out infinite alternate-reverse; }
 .mi-aurora span:nth-child(3){ width:300px;height:300px;background:var(--pink);top:40%;left:55%;opacity:.28;animation:mi-drift 26s ease-in-out infinite alternate; }
 @keyframes mi-drift { to { transform:translate(90px,60px) scale(1.15); } }
 .mi-grid { position:absolute; left:-50%; right:-50%; bottom:-10%; height:60%;
@@ -54,10 +53,10 @@ const css = `
 .mi-step { display:flex; align-items:center; gap:12px; padding:10px 12px; border-radius:14px; border:1px solid transparent;
   background:none; color:var(--muted); font:500 14px 'Space Grotesk',sans-serif; text-align:left; cursor:pointer; transition:.2s; }
 .mi-step:hover { background:rgba(255,255,255,.05); color:var(--text); }
-.mi-step.on { background:rgba(139,92,255,.16); border-color:rgba(139,92,255,.45); color:var(--text); }
+.mi-step.on { background:rgba(63,163,134,.16); border-color:rgba(63,163,134,.45); color:var(--text); }
 .mi-dot { flex:none; width:22px; height:22px; border-radius:50%; border:1.5px solid var(--line); display:grid; place-items:center; font-size:11px; }
 .mi-step.done .mi-dot { background:var(--good); border-color:var(--good); color:#04210f; }
-.mi-step.on .mi-dot { border-color:var(--cyan); box-shadow:0 0 12px rgba(56,225,255,.6); }
+.mi-step.on .mi-dot { border-color:var(--cyan); box-shadow:0 0 12px rgba(227,179,65,.6); }
 .mi-step span.t { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 
 /* main */
@@ -75,21 +74,21 @@ const css = `
 .mi-stage { display:grid; place-items:center; height:210px; margin-bottom:6px; }
 .mi-orbit { position:relative; width:190px; height:190px; display:grid; place-items:center; }
 .mi-ring { position:absolute; inset:0; border-radius:50%; border:1px solid transparent;
-  border-top-color:var(--cyan); border-left-color:rgba(139,92,255,.7); animation:mi-spin 7s linear infinite; }
-.mi-ring.r2 { inset:14px; animation-duration:11s; animation-direction:reverse; border-top-color:var(--pink); border-left-color:rgba(56,225,255,.5); }
+  border-top-color:var(--cyan); border-left-color:rgba(63,163,134,.7); animation:mi-spin 7s linear infinite; }
+.mi-ring.r2 { inset:14px; animation-duration:11s; animation-direction:reverse; border-top-color:var(--pink); border-left-color:rgba(227,179,65,.5); }
 .mi-ring.r3 { inset:-12px; animation-duration:16s; opacity:.5; }
 @keyframes mi-spin { to { transform:rotate(360deg); } }
 .mi-core { width:112px; height:112px; border-radius:50%;
-  background:radial-gradient(circle at 30% 26%,#fff 0%,var(--cyan) 20%,var(--violet) 60%,#24146e 100%);
-  box-shadow:0 0 50px rgba(139,92,255,.7),0 0 120px rgba(56,225,255,.3); animation:mi-breathe 4s ease-in-out infinite; }
+  background:radial-gradient(circle at 30% 26%,#fff 0%,var(--cyan) 20%,var(--violet) 60%,#134436 100%);
+  box-shadow:0 0 50px rgba(63,163,134,.7),0 0 120px rgba(227,179,65,.3); animation:mi-breathe 4s ease-in-out infinite; }
 .mi-orbit.speaking .mi-core { animation:mi-pulse .85s ease-in-out infinite; filter:hue-rotate(-50deg) saturate(1.2); }
 .mi-orbit.listening .mi-core { animation:mi-pulse 1.3s ease-in-out infinite; filter:hue-rotate(60deg) saturate(1.3); }
 .mi-orbit.speaking .mi-ring, .mi-orbit.listening .mi-ring { animation-duration:2.6s; }
 @keyframes mi-breathe { 50% { transform:scale(1.05); } }
-@keyframes mi-pulse { 50% { transform:scale(1.16); box-shadow:0 0 80px rgba(139,92,255,.95),0 0 170px rgba(56,225,255,.5); } }
-.mi-status { text-align:center; color:var(--muted); font-size:14px; height:20px; margin-bottom:10px; }
+@keyframes mi-pulse { 50% { transform:scale(1.16); box-shadow:0 0 80px rgba(63,163,134,.95),0 0 170px rgba(227,179,65,.5); } }
+.mi-status { text-align:center; color:var(--muted); font-size:13px; height:18px; margin:-8px 0 14px; }
 
-.mi-q { font-family:'Sora',sans-serif; font-weight:300; font-size:27px; line-height:1.35; text-align:center; margin:0 auto 24px; max-width:620px; min-height:72px; text-wrap:balance; }
+.mi-q { font-family:'Sora',sans-serif; font-weight:300; font-size:27px; line-height:1.35; text-align:center; margin:8px auto 22px; max-width:620px; min-height:72px; text-wrap:balance; }
 .mi-caret { display:inline-block; width:2px; height:1em; background:var(--cyan); margin-left:3px; vertical-align:-2px; animation:mi-blink 1s steps(1) infinite; }
 @keyframes mi-blink { 50% { opacity:0; } }
 
@@ -97,10 +96,10 @@ const css = `
 .mi-actions { display:flex; gap:12px; justify-content:center; flex-wrap:wrap; margin-bottom:24px; }
 .mi-btn { display:inline-flex; align-items:center; gap:10px; font:500 15px 'Space Grotesk',sans-serif; color:var(--text); cursor:pointer;
   padding:13px 22px; border-radius:999px; border:1px solid var(--line); background:rgba(255,255,255,.06); transition:.2s; }
-.mi-btn:hover:not(:disabled) { background:rgba(255,255,255,.13); border-color:rgba(160,175,255,.45); transform:translateY(-1px); }
+.mi-btn:hover:not(:disabled) { background:rgba(255,255,255,.13); border-color:rgba(160,200,180,.45); transform:translateY(-1px); }
 .mi-btn:disabled { opacity:.4; cursor:not-allowed; }
-.mi-btn.primary { border:none; color:#050720; font-weight:600; background:linear-gradient(120deg,var(--violet),var(--cyan)); box-shadow:0 8px 30px rgba(139,92,255,.45); }
-.mi-btn.rec { border:none; color:#fff; background:linear-gradient(120deg,#ff3d8b,var(--pink)); box-shadow:0 8px 30px rgba(255,92,207,.45); }
+.mi-btn.primary { border:none; color:#08130E; font-weight:600; background:linear-gradient(120deg,var(--violet),var(--cyan)); box-shadow:0 8px 30px rgba(63,163,134,.45); }
+.mi-btn.rec { border:none; color:#fff; background:linear-gradient(120deg,#ff3d8b,var(--pink)); box-shadow:0 8px 30px rgba(224,112,79,.45); }
 .mi-btn:focus-visible, .mi-ta:focus-visible, .mi-step:focus-visible { outline:2px solid var(--cyan); outline-offset:3px; }
 .mi-wave { display:flex; gap:3px; align-items:center; height:16px; }
 .mi-wave i { width:3px; border-radius:2px; background:currentColor; animation:mi-bar .8s ease-in-out infinite; }
@@ -110,9 +109,9 @@ const css = `
 /* answer */
 .mi-label { display:flex; justify-content:space-between; color:var(--muted); font-size:14px; margin-bottom:8px; }
 .mi-ta { width:100%; min-height:130px; resize:vertical; padding:16px 18px; font:400 16px/1.6 'Space Grotesk',sans-serif; color:var(--text);
-  background:rgba(4,5,22,.6); border:1px solid var(--line); border-radius:16px; transition:border-color .2s, box-shadow .2s; }
-.mi-ta:focus { border-color:rgba(56,225,255,.55); box-shadow:0 0 0 4px rgba(56,225,255,.08); }
-.mi-ta::placeholder { color:#5f679c; }
+  background:rgba(9,16,12,.6); border:1px solid var(--line); border-radius:16px; transition:border-color .2s, box-shadow .2s; }
+.mi-ta:focus { border-color:rgba(227,179,65,.55); box-shadow:0 0 0 4px rgba(227,179,65,.08); }
+.mi-ta::placeholder { color:#6C8176; }
 
 /* insights */
 .mi-stats { display:grid; grid-template-columns:repeat(4,1fr); gap:12px; margin-top:18px; }
@@ -127,15 +126,15 @@ const css = `
   margin-top: 20px;
   padding: 22px;
   border-radius: 16px;
-  border: 1px solid rgba(160, 120, 255, 0.4);
-  background: rgba(130, 80, 255, 0.08);
+  border: 1px solid rgba(63, 163, 134, 0.4);
+  background: rgba(63, 163, 134, 0.08);
   color: white;
   line-height: 1.7;
 }
 
 .mi-feedback h3 {
   margin-bottom: 12px;
-  color: #b99aff;
+  color: #8FD6BD;
   font-size: 20px;
 }
 
@@ -193,6 +192,16 @@ function MockInterview({ questions: QUESTIONS = DEFAULT_QUESTIONS }) {
   const [typed, setTyped] = useState("");
   const recRef = useRef(null);
   const baseRef = useRef("");
+
+  // the proctor shell pauses the interview: stop recording and speech at once
+  useEffect(() => {
+    const stop = () => {
+      recRef.current?.stop();
+      window.speechSynthesis?.cancel();
+    };
+    window.addEventListener("interview-pause", stop);
+    return () => window.removeEventListener("interview-pause", stop);
+  }, []);
   const [feedback, setFeedback] = useState("");
   const [evaluating, setEvaluating] = useState(false);
   const [showSummary, setShowSummary] = useState(false);
@@ -362,15 +371,7 @@ function MockInterview({ questions: QUESTIONS = DEFAULT_QUESTIONS }) {
           </div>
           <div className="mi-bar"><i style={{ width: `${((index + 1) / QUESTIONS.length) * 100}%` }} /></div>
 
-          <div className="mi-stage" aria-hidden="true">
-            <div className={`mi-orbit ${mode}`}>
-              <div className="mi-ring r3" /><div className="mi-ring" /><div className="mi-ring r2" />
-              <div className="mi-core" />
-            </div>
-          </div>
           <div className="mi-status" aria-live="polite">{statusText}</div>
-
-          <CameraPanel active={listening} questionKey={index} question={question} />
 
           <p className="mi-q">
             {typed}
@@ -407,7 +408,7 @@ function MockInterview({ questions: QUESTIONS = DEFAULT_QUESTIONS }) {
                 <circle cx="29" cy="29" r={R} fill="none" stroke="rgba(255,255,255,.1)" strokeWidth="5" />
                 <circle cx="29" cy="29" r={R} fill="none" stroke="url(#g)" strokeWidth="5" strokeLinecap="round"
                   strokeDasharray={C} strokeDashoffset={C - (C * stats.score) / 100} style={{ transition: "stroke-dashoffset .6s" }} />
-                <defs><linearGradient id="g"><stop offset="0" stopColor="#8b5cff" /><stop offset="1" stopColor="#38e1ff" /></linearGradient></defs>
+                <defs><linearGradient id="g"><stop offset="0" stopColor="#3FA386" /><stop offset="1" stopColor="#E3B341" /></linearGradient></defs>
               </svg>
               <em>{stats.score}</em>
               <span>Score</span>

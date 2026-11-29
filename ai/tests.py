@@ -219,15 +219,19 @@ class ProctorTests(APITestCase):
         res = self.client.post("/api/ai/proctor/start/", {"job_id": self.job.id}, format="json")
         self.assertEqual(res.status_code, 403)
 
-    def test_three_strikes_terminate_and_lock(self):
+    def test_two_warnings_then_terminate_and_lock(self):
         sid = self.start().data["session_id"]
 
         r1 = self.event(sid, "left_window")
         self.assertEqual(r1.data["strikes"], 1)
-        self.assertIn("Warning 1 of 3", r1.data["message"])
+        self.assertIn("Warning 1 of 2", r1.data["message"])
         self.assertEqual(r1.data["status"], "active")
 
-        self.assertEqual(self.event(sid, "paste").data["strikes"], 2)
+        r2 = self.event(sid, "paste")
+        self.assertEqual(r2.data["strikes"], 2)
+        self.assertIn("Final warning", r2.data["message"])
+        self.assertEqual(r2.data["status"], "active")
+
         r3 = self.event(sid, "fullscreen_exit")
         self.assertEqual(r3.data["status"], "terminated")
         self.assertIn("terminated", r3.data["message"])
@@ -237,9 +241,17 @@ class ProctorTests(APITestCase):
         self.assertEqual(r4.data["strikes"], 3)
         self.assertEqual(r4.data["status"], "terminated")
 
+    def test_camera_events_count_as_warnings(self):
+        sid = self.start().data["session_id"]
+        for kind, n in (("multiple_faces", 1), ("no_face", 2)):
+            res = self.event(sid, kind)
+            self.assertTrue(res.data["counted"])
+            self.assertEqual(res.data["strikes"], n)
+        self.assertEqual(self.event(sid, "camera_off").data["status"], "terminated")
+
     def test_minor_events_are_logged_but_not_counted(self):
         sid = self.start().data["session_id"]
-        for kind in ("copy", "context_menu", "offline"):
+        for kind in ("copy", "context_menu", "offline", "monitor_off"):
             res = self.event(sid, kind)
             self.assertFalse(res.data["counted"])
         self.assertEqual(res.data["strikes"], 0)

@@ -12,7 +12,7 @@ from jobs.models import Application, Job
 from jobs.permissions import IsRecruiter, IsStudent
 from .models import ProctorEvent, ProctorSession
 
-MAX_STRIKES = 3
+MAX_WARNINGS = 2  # warnings allowed; the violation after the last warning ends the interview
 MAX_EVENTS = 200
 
 # these add a strike
@@ -20,12 +20,16 @@ STRIKE_EVENTS = {
     "left_window": "Left the interview window or tab",
     "fullscreen_exit": "Exited full-screen mode",
     "paste": "Tried to paste text",
+    "no_face": "Face not visible to the camera",
+    "multiple_faces": "More than one person seen by the camera",
+    "camera_off": "Turned the camera off",
 }
 # these are only written in the report
 NOTE_EVENTS = {
     "copy": "Copied text",
     "context_menu": "Opened the right-click menu",
     "offline": "Lost internet connection",
+    "monitor_off": "AI face check was not running (it could not load)",
 }
 EVENT_LABELS = {**STRIKE_EVENTS, **NOTE_EVENTS}
 
@@ -39,7 +43,7 @@ def serialize_session(session):
         "session_id": session.id,
         "status": session.status,
         "strikes": session.strikes,
-        "max_strikes": MAX_STRIKES,
+        "max_strikes": MAX_WARNINGS,
         "termination_reason": session.termination_reason,
         "started_at": session.started_at,
         "ended_at": session.ended_at,
@@ -89,7 +93,7 @@ def log_event(request, session_id):
     if session.status != "active":
         return Response(
             {"status": session.status, "strikes": session.strikes,
-             "max_strikes": MAX_STRIKES, "message": "This interview has ended."}
+             "max_strikes": MAX_WARNINGS, "message": "This interview has ended."}
         )
 
     event_type = request.data.get("type")
@@ -109,20 +113,24 @@ def log_event(request, session_id):
     message = ""
     if counted:
         session.strikes += 1
-        if session.strikes >= MAX_STRIKES:
+        label = EVENT_LABELS[event_type]
+        if session.strikes > MAX_WARNINGS:
             session.status = "terminated"
             session.ended_at = timezone.now()
             session.termination_reason = (
-                f"Terminated after {MAX_STRIKES} warnings. Last: "
-                f"{EVENT_LABELS[event_type]}"
+                f"Terminated after {MAX_WARNINGS} warnings. Last: {label}"
             )
             message = "Your interview has been terminated."
-        else:
-            left = MAX_STRIKES - session.strikes
+        elif session.strikes == MAX_WARNINGS:
             message = (
-                f"Warning {session.strikes} of {MAX_STRIKES}: "
-                f"{EVENT_LABELS[event_type].lower()}. "
-                f"{left} more and the interview will be terminated."
+                f"Final warning ({session.strikes} of {MAX_WARNINGS}): {label.lower()}. "
+                "The next violation will end the interview."
+            )
+        else:
+            message = (
+                f"Warning {session.strikes} of {MAX_WARNINGS}: {label.lower()}. "
+                f"{MAX_WARNINGS - session.strikes} more warning, then the next violation "
+                "ends the interview."
             )
         session.save()
 
@@ -130,7 +138,7 @@ def log_event(request, session_id):
         {
             "status": session.status,
             "strikes": session.strikes,
-            "max_strikes": MAX_STRIKES,
+            "max_strikes": MAX_WARNINGS,
             "counted": counted,
             "message": message,
         }

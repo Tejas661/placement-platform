@@ -74,9 +74,13 @@ const EVENT_LABEL = {
   left_window: "Left the interview window or tab",
   fullscreen_exit: "Exited full-screen mode",
   paste: "Tried to paste text",
+  no_face: "Face not visible to the camera",
+  multiple_faces: "More than one person seen by the camera",
+  camera_off: "Turned the camera off",
   copy: "Copied text",
   context_menu: "Opened the right-click menu",
   offline: "Lost internet connection",
+  monitor_off: "AI face check was not running (it could not load)",
 };
 
 const formatTime = (value) =>

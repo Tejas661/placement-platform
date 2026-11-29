@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "./api";
 
-const AWAY_SECONDS = 2; // leaving for less than this is ignored (permission pop-ups etc.)
+const AWAY_SECONDS = 1; // leaving for less than this is ignored (a notification flash)
 
 /**
  * Watches the browser while a proctored interview runs and reports to the server.
  * The SERVER counts the strikes; this hook only shows what the server says.
  */
 export function useProctor(sessionId, enabled) {
-  const [state, setState] = useState({ strikes: 0, max: 3, status: "active", message: "" });
+  const [state, setState] = useState({ strikes: 0, max: 2, status: "active", message: "" });
 
   const send = useCallback(
     async (type, detail = "") => {
@@ -58,6 +58,10 @@ export function useProctor(sessionId, enabled) {
       send("context_menu");
     };
     const onOffline = () => send("offline");
+    const onBeforeUnload = (e) => {
+      e.preventDefault(); // asks "Leave site?" instead of silently closing
+      e.returnValue = "";
+    };
 
     document.addEventListener("visibilitychange", onVisibility);
     window.addEventListener("blur", away);
@@ -67,6 +71,7 @@ export function useProctor(sessionId, enabled) {
     document.addEventListener("copy", onCopy);
     document.addEventListener("contextmenu", onContext);
     window.addEventListener("offline", onOffline);
+    window.addEventListener("beforeunload", onBeforeUnload);
 
     return () => {
       clearTimeout(timer);
@@ -78,6 +83,7 @@ export function useProctor(sessionId, enabled) {
       document.removeEventListener("copy", onCopy);
       document.removeEventListener("contextmenu", onContext);
       window.removeEventListener("offline", onOffline);
+      window.removeEventListener("beforeunload", onBeforeUnload);
     };
   }, [enabled, sessionId, state.status, send]);
 
