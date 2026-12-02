@@ -140,7 +140,7 @@ export default function ResumeAnalyzer() {
               {r.ats_breakdown.map((b) => (
                 <div key={b.name} className="ra-row">
                   <div><span>{b.name}</span><span>{b.earned}/{b.max}</span></div>
-                  <div className="ra-bar"><i style={{ width: `${(b.earned / b.max) * 100}%` }} /></div>
+                  <div className="ra-bar"><i style={{ width: `${(b.earned / b.max) * 100}%`, background: b.earned / b.max >= 0.8 ? "#157347" : b.earned / b.max >= 0.5 ? "#B9770E" : "#B4372E" }} /></div>
                   <small className="ra-muted">{b.note}</small>
                 </div>
               ))}
@@ -154,6 +154,12 @@ export default function ResumeAnalyzer() {
                   {match.ai_fit !== null && <div><b>{match.ai_fit}%</b><span>AI overall fit</span></div>}
                 </div>
                 {match.ai_note && <p>{match.ai_note}</p>}
+                {review?.tailored_changes?.length > 0 && (
+                  <>
+                    <h4>Change these to fit this job</h4>
+                    <ol className="ra-todo">{review.tailored_changes.map((t) => <li key={t}>{t}</li>)}</ol>
+                  </>
+                )}
                 {match.matched_skills.length > 0 && <><h4>You have</h4><Chips items={match.matched_skills} tone="good" /></>}
                 {match.missing_skills.length > 0 && <><h4>Missing from your resume</h4><Chips items={match.missing_skills} tone="bad" /></>}
                 {review?.missing_keywords?.length > 0 && <><h4>Keywords to add</h4><Chips items={review.missing_keywords} tone="warn" /></>}
@@ -181,6 +187,25 @@ export default function ResumeAnalyzer() {
                 )}
               </section>
             )}
+            {review?.grammar?.length > 0 && (
+              <section className="ra-card">
+                <h3>Spelling and grammar</h3>
+                {review.grammar.map((g) => (
+                  <div key={g.line} className="ra-rewrite">
+                    <p className="was">{g.line}</p>
+                    <p className="now">{g.fix}</p>
+                    <small className="ra-muted">{g.issue}</small>
+                  </div>
+                ))}
+              </section>
+            )}
+            {review?.summary_suggestion && (
+              <section className="ra-card">
+                <h3>A summary you can put at the top</h3>
+                <p className="ra-quote">{review.summary_suggestion}</p>
+                <button className="ra-copy" onClick={() => navigator.clipboard?.writeText(review.summary_suggestion)}>Copy</button>
+              </section>
+            )}
             {r.ai_error && <div className="ra-note">{r.ai_error}</div>}
 
             {r.suggestions.length > 0 && (
@@ -191,7 +216,15 @@ export default function ResumeAnalyzer() {
             )}
 
             <section className="ra-card">
-              <h3>Skills we found</h3>
+              <h3>What we understood from your resume</h3>
+              {[["education", "Education"], ["experience", "Experience"], ["projects", "Projects"]].map(([k, label]) => (
+                <div key={k}>
+                  <h4>{label}</h4>
+                  {r.extracted?.[k]?.length ? <ul>{r.extracted[k].slice(0, 4).map((l) => <li key={l}>{l}</li>)}</ul>
+                    : <p className="ra-muted">Nothing found under a {label} heading.</p>}
+                </div>
+              ))}
+              <h3 style={{ marginTop: 22 }}>Skills we found</h3>
               {r.nlp.skills.length ? <Chips items={r.nlp.skills} tone="good" /> : <p className="ra-muted">No technical skills detected.</p>}
               <h4>What we read from your PDF</h4>
               <p className="ra-muted">{r.word_count} words read. If this looks wrong, the PDF may be an image or use unusual fonts.</p>
@@ -244,7 +277,10 @@ const css = `
 .ra-row{margin:14px 0}
 .ra-row>div:first-child{display:flex;justify-content:space-between;font-size:14px;margin-bottom:6px}
 .ra-bar{height:7px;border-radius:7px;background:var(--line);overflow:hidden}
-.ra-bar i{display:block;height:100%;background:var(--brand)}
+.ra-bar i{display:block;height:100%;background:var(--brand);transition:width .6s}
+.ra-todo{margin:0;padding-left:20px;line-height:1.8;font-size:14px;color:var(--ink)}
+.ra-quote{margin:0 0 12px;padding:14px 16px;border-left:3px solid var(--brand);background:#FBFAF7;border-radius:0 10px 10px 0;line-height:1.6}
+.ra-copy{padding:7px 16px;border-radius:9px;border:1px solid var(--line);background:#fff;cursor:pointer;font:600 13px Inter,sans-serif;color:var(--brand)}
 .ra-row small{display:block;margin-top:4px;font-size:12px}
 .ra-matchnums{display:flex;gap:30px;margin-bottom:8px}
 .ra-matchnums b{display:block;font:700 34px Sora,sans-serif;color:var(--brand)}

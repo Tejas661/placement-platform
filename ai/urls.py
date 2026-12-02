@@ -1,6 +1,7 @@
 from django.urls import path
 
 from . import proctor
+from .assistant import assistant
 from .coach import career_coach
 from .questions import generate_questions, list_domains
 from .views import (
@@ -17,6 +18,7 @@ urlpatterns = [
     path("evaluate-answer/", evaluate_answer),
     path("interview-history/", interview_history),
     path("observe-answer/", observe_answer),
+    path("assistant/", assistant),
     path("coach/", career_coach),
     path("domains/", list_domains),
     path("questions/", generate_questions),

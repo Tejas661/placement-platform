@@ -482,3 +482,26 @@ class ResumeAiReviewTests(APITestCase):
         with self.settings(GEMINI_API_KEY=None):
             res = self.upload(job_description="We need someone friendly and hard working.")
         self.assertIsNone(res.data["job_match"]["match_percentage"])
+
+
+class ResumeDeepReviewTests(APITestCase):
+    def test_grammar_summary_and_tailoring_are_returned_and_cleaned(self):
+        user = User.objects.create_user("stu", password="Str0ng-pass-123")
+        UserRole.objects.create(user=user, role="student")
+        self.client.force_authenticate(user)
+        fake = json.dumps({
+            "summary": "s", "domain": "Backend", "strengths": ["a"], "weaknesses": ["b"], "rewrites": [],
+            "missing_keywords": [], "target_fit": 60, "target_note": "ok",
+            "grammar": [{"line": "I has built", "issue": "tense", "fix": "I built"}, {"line": "", "issue": "x", "fix": "y"}],
+            "summary_suggestion": "Backend developer who builds reliable APIs.",
+            "tailored_changes": ["Add Kubernetes to skills", "", "Mention Docker in project 1"],
+        })
+        f = SimpleUploadedFile("r.pdf", make_pdf(RESUME), content_type="application/pdf")
+        with self.settings(GEMINI_API_KEY="k"), patch("ai.views.call_gemini_json", return_value=fake):
+            res = self.client.post("/api/ai/analyze-resume/", {"resume": f, "job_description": "Python and Kubernetes role"}, format="multipart")
+        review = res.data["ai_review"]
+        self.assertEqual(review["grammar"], [{"line": "I has built", "issue": "tense", "fix": "I built"}])
+        self.assertEqual(review["tailored_changes"], ["Add Kubernetes to skills", "Mention Docker in project 1"])
+        self.assertIn("reliable APIs", review["summary_suggestion"])
+        self.assertIn("python", [s.lower() for s in res.data["extracted"]["skills"]])
+        self.assertEqual(sum(b["max"] for b in res.data["ats_breakdown"]), 100)

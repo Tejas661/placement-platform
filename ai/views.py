@@ -13,7 +13,7 @@ from rest_framework.throttling import ScopedRateThrottle
 from jobs.matching import match_skills
 from jobs.models import Job
 from .gemini import call_gemini_json
-from .ats_score import calculate_ats, detect_contact, detect_sections
+from .ats_score import calculate_ats, detect_contact, detect_sections, extract_structure
 from .models import InterviewAnswer, ResumeScan
 from .nlp_processor import find_skills, process_resume
 from .resume_parser import ResumeReadError, extract_text_from_pdf
@@ -55,9 +55,13 @@ Reply with JSON only, in exactly this shape:
                 "improved": "<stronger version: action verb plus a measurable result. Use [X] where a number is unknown. Do not invent facts>"}}],
   "missing_keywords": ["<keyword the target role expects but the resume lacks>"],
   "target_fit": <integer 0-100, or null when there is no target job>,
-  "target_note": "<one sentence on the fit, or an empty string>"
+  "target_note": "<one sentence on the fit, or an empty string>",
+  "grammar": [{{"line": "<exact text from the resume>", "issue": "<spelling, tense or wording problem>", "fix": "<corrected text>"}}],
+  "summary_suggestion": "<a 2 line professional summary the student could put at the top, using only facts from the resume>",
+  "tailored_changes": ["<a specific change to make so this resume fits the target job. Empty list when there is no target job>"]
 }}
-Give at most 4 strengths, 4 weaknesses, 3 rewrites and 8 missing keywords.
+Give at most 4 strengths, 4 weaknesses, 3 rewrites, 8 missing keywords, 5 grammar fixes and 6 tailored changes.
+Only report real grammar problems. If there are none, return an empty list.
 Be specific to this resume. No generic advice."""
 
 
@@ -85,6 +89,13 @@ def parse_review(raw):
         "missing_keywords": texts("missing_keywords", 8, 60),
         "target_fit": max(0, min(100, int(fit))) if fit is not None else None,
         "target_note": str(data.get("target_note", ""))[:300],
+        "grammar": [
+            {k: str(g.get(k, "")).strip()[:300] for k in ("line", "issue", "fix")}
+            for g in (data.get("grammar") or [])[:5]
+            if str(g.get("line", "")).strip() and str(g.get("fix", "")).strip()
+        ],
+        "summary_suggestion": str(data.get("summary_suggestion", ""))[:400],
+        "tailored_changes": texts("tailored_changes", 6, 300),
     }
 
 
@@ -180,6 +191,7 @@ def analyze_resume(request):
             "preview": text.strip()[:400],
             "nlp": nlp_result,
             "ats_score": ats_score,
+            "extracted": extract_structure(text),
             "ats_breakdown": breakdown,
             "suggestions": suggestions,
             "sections": detect_sections(text),
