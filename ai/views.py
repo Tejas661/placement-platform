@@ -175,17 +175,19 @@ def analyze_resume(request):
             "ai_note": review["target_note"] if review else "",
         }
 
-    ResumeScan.objects.create(
+    scan = ResumeScan.objects.create(
         user=request.user,
         ats_score=ats_score,
         skills=nlp_result["skills"],
         job=job,
         match_percentage=match_percentage,
+        text=text[:20000],
     )
 
     return Response(
         {
             "message": "Resume analyzed successfully",
+            "scan_id": scan.id,
             "text": text,
             "word_count": len(text.split()),
             "preview": text.strip()[:400],

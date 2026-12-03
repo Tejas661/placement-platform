@@ -30,6 +30,7 @@ class ResumeScan(models.Model):
         "jobs.Job", null=True, blank=True, on_delete=models.SET_NULL
     )
     match_percentage = models.FloatField(null=True, blank=True)
+    text = models.TextField(blank=True, default="")  # the resume text, for Studio and interview questions
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

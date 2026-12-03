@@ -193,7 +193,7 @@ export default function ProctorGate({ children }) {
         } catch (err) {
           setAiProblem(
             /not found|manifest|JSON|Unexpected token/i.test(err.message)
-              ? "The face-check model files were not found. Check that frontend/public/models has ssd_mobilenetv1_model.bin and the manifest file, then restart npm run dev."
+              ? "The face-check model files were not found. Check that frontend/public/models contains the ssd_mobilenetv1_model files (the manifest and its shard files), then restart npm run dev."
               : `The AI face check could not start (${err.message}).`
           );
           return;

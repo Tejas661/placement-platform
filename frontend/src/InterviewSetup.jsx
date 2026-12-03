@@ -13,6 +13,7 @@ export default function InterviewSetup({ onStart }) {
   const [apps, setApps] = useState([]);
   const [domain, setDomain] = useState("");
   const [jobId, setJobId] = useState("");
+  const [fromResume, setFromResume] = useState(false);
   const [level, setLevel] = useState("fresher");
   const [count, setCount] = useState(8);
   const [busy, setBusy] = useState(false);
@@ -26,17 +27,28 @@ export default function InterviewSetup({ onStart }) {
   const pickDomain = (key) => {
     setDomain(key);
     setJobId("");
+    setFromResume(false);
   };
   const pickJob = (id) => {
     setJobId(id);
-    if (id) setDomain("");
+    if (id) {
+      setDomain("");
+      setFromResume(false);
+    }
+  };
+  const pickResume = () => {
+    setFromResume(true);
+    setDomain("");
+    setJobId("");
   };
 
   const start = async () => {
     setBusy(true);
     setError("");
     try {
-      const body = jobId ? { job_id: Number(jobId), level, count } : { domain, level, count };
+      const body = fromResume
+        ? { source: "resume", level, count }
+        : jobId ? { job_id: Number(jobId), level, count } : { domain, level, count };
       onStart(await api.post("/ai/questions/", body));
     } catch (err) {
       setError(err.message);
@@ -53,6 +65,16 @@ export default function InterviewSetup({ onStart }) {
 
         <h2>1. Pick a domain</h2>
         <div className="isu-domains" role="radiogroup" aria-label="Domain">
+          <button
+            type="button"
+            role="radio"
+            aria-checked={fromResume}
+            className={`isu-domain ${fromResume ? "on" : ""}`}
+            onClick={pickResume}
+          >
+            <span aria-hidden="true">📄</span>
+            From my resume (AI)
+          </button>
           {domains.map((d) => (
             <button
               key={d.key}
@@ -112,7 +134,7 @@ export default function InterviewSetup({ onStart }) {
 
         {error && <div className="isu-error" role="alert">{error}</div>}
 
-        <button className="isu-start" onClick={start} disabled={busy || (!domain && !jobId)}>
+        <button className="isu-start" onClick={start} disabled={busy || (!domain && !jobId && !fromResume)}>
           {busy ? "Preparing your questions…" : "Start interview"}
         </button>
       </div>
