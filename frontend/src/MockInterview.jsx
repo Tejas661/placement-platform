@@ -1,8 +1,12 @@
 import { useState, useRef, useEffect, useMemo } from "react";
-import { Navigate } from "react-router-dom";
+import { Navigate, useSearchParams } from "react-router-dom";
 import ProctorGate from "./ProctorGate";
 import InterviewSetup from "./InterviewSetup";
 import { api } from "./api";
+import FollowUp from "./FollowUp";
+import InterviewReport from "./InterviewReport";
+import AIInterviewRoom from "./AIInterviewRoom";
+import InterviewerSetup from "./InterviewerSetup";
 
 const DEFAULT_QUESTIONS = [
   "Tell me about yourself.",
@@ -444,6 +448,7 @@ function MockInterview({ questions: QUESTIONS = DEFAULT_QUESTIONS }) {
               </pre>
             </div>
           )}
+          {feedback && <FollowUp key={index} question={question} answer={answer} />}
           <button
             className="mi-btn primary"
             onClick={() => setShowSummary(true)}
@@ -487,6 +492,12 @@ function MockInterview({ questions: QUESTIONS = DEFAULT_QUESTIONS }) {
                 </div>
               ))}
 
+              {attemptedScores.length > 0 && (
+                <InterviewReport
+                  questions={QUESTIONS.filter((_, i) => scores[i] !== null)}
+                />
+              )}
+
               <button
                 className="mi-btn primary"
                 onClick={() => setShowSummary(false)}
@@ -502,11 +513,20 @@ function MockInterview({ questions: QUESTIONS = DEFAULT_QUESTIONS }) {
 }
 
 // Step 1: choose a domain. Step 2: take the interview with those questions.
-function InterviewFlow() {
+function ClassicFlow({ onBack }) {
   const [setup, setSetup] = useState(null);
   const [showNote, setShowNote] = useState(true);
 
-  if (!setup) return <InterviewSetup onStart={setSetup} />;
+  if (!setup) {
+    return (
+      <>
+        <button onClick={onBack} style={{ position: "fixed", top: 12, left: 12, zIndex: 900, padding: "8px 14px", borderRadius: 99, border: "1px solid rgba(160,200,180,.4)", background: "#0D1410", color: "#EEF3EF", cursor: "pointer" }}>
+          ← Back to Ananya
+        </button>
+        <InterviewSetup onStart={setSetup} />
+      </>
+    );
+  }
 
   return (
     <>
@@ -519,6 +539,21 @@ function InterviewFlow() {
       <MockInterview key={setup.questions.join("|")} questions={setup.questions} />
     </>
   );
+}
+
+// Choose a round, then take a live interview with Ananya (classic question list is still available).
+function InterviewFlow() {
+  const [params] = useSearchParams();
+  const jobId = Number(params.get("job"));
+  // coming from a job's Prep kit: start the knowledge round for that job straight away
+  const [config, setConfig] = useState(() =>
+    jobId ? { round: "technical", level: "fresher", total: 6, request: { job_id: jobId }, label: params.get("title") || "This job" } : null,
+  );
+  const [classic, setClassic] = useState(false);
+
+  if (classic) return <ClassicFlow onBack={() => setClassic(false)} />;
+  if (!config) return <InterviewerSetup onStart={setConfig} onClassic={() => setClassic(true)} />;
+  return <AIInterviewRoom config={config} onExit={() => setConfig(null)} />;
 }
 
 export default function MockInterviewPage() {

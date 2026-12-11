@@ -17,6 +17,7 @@ from .ats_score import calculate_ats, detect_contact, detect_sections, extract_s
 from .models import InterviewAnswer, ResumeScan
 from .nlp_processor import find_skills, process_resume
 from .resume_parser import ResumeReadError, extract_text_from_pdf
+from .utils import get_job_or_404
 
 logger = logging.getLogger(__name__)
 
@@ -129,7 +130,7 @@ def analyze_resume(request):
     pasted = (request.data.get("job_description") or "").strip()[:MAX_JD_CHARS]
 
     if job_id:
-        job = get_object_or_404(Job, id=job_id)
+        job = get_job_or_404(job_id)
         label, required = job.title, job.skill_list()
         target_block = (
             f"\n<job>\nTitle: {job.title}\nRequired skills: {job.required_skills}\n"

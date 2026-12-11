@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "./api";
+import PostJobAssistant from "./PostJobAssistant";
 
 const today = () => new Date().toISOString().slice(0, 10);
 
@@ -100,6 +101,8 @@ function PostJob() {
             placeholder="What will the person work on?"
           />
         </label>
+
+        <PostJobAssistant form={form} onChange={(patch) => setForm((f) => ({ ...f, ...patch }))} />
 
         {error && <div className="pj-error" role="alert">{error}</div>}
         {done && <div className="pj-ok" role="status">Job posted. Taking you back…</div>}

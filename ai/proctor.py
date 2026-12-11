@@ -11,6 +11,7 @@ from rest_framework.response import Response
 from jobs.models import Application, Job
 from jobs.permissions import IsRecruiter, IsStudent
 from .models import ProctorEvent, ProctorSession
+from .utils import get_job_or_404
 
 MAX_WARNINGS = 2  # warnings allowed; the violation after the last warning ends the interview
 MAX_EVENTS = 200
@@ -63,7 +64,7 @@ def serialize_session(session):
 @api_view(["POST"])
 @permission_classes([IsStudent])
 def start_session(request):
-    job = get_object_or_404(Job, id=request.data.get("job_id"))
+    job = get_job_or_404(request.data.get("job_id"))
 
     if not Application.objects.filter(user=request.user, job=job).exists():
         return error("Apply for this job before taking its interview")

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "./api";
 import ResumeStudio from "./ResumeStudio";
+import ResumeDoctor from "./ResumeDoctor";
 
 const verdict = (n) =>
   n >= 80 ? ["Excellent", "#1F8A5B"] : n >= 60 ? ["Good", "#B9770E"] : n >= 40 ? ["Needs work", "#C2571A"] : ["Weak", "#B4372E"];
@@ -207,6 +208,8 @@ export default function ResumeAnalyzer() {
                 <button className="ra-copy" onClick={() => navigator.clipboard?.writeText(review.summary_suggestion)}>Copy</button>
               </section>
             )}
+            {r.scan_id && <ResumeDoctor key={`doctor-${r.scan_id}`} scanId={r.scan_id} />}
+
             {r.ai_error && <div className="ra-note">{r.ai_error}</div>}
             <ResumeStudio
               key={r.scan_id}

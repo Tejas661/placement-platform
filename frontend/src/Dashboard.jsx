@@ -100,6 +100,8 @@ export default function Dashboard() {
           <button onClick={go("/jobs")}>Browse jobs</button>
           <button onClick={go("/mock-interview")}>Mock interview</button>
           <button onClick={go("/resume-analyzer")}>Resume analyzer</button>
+          <button onClick={go("/roadmap")}>Career roadmap</button>
+          <button onClick={go("/code-review")}>Code review</button>
         </nav>
         <button className="d-out" onClick={() => { clearSession(); navigate("/"); }}>Log out</button>
       </aside>

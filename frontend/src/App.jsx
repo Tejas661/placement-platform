@@ -1,13 +1,12 @@
 import RecruiterDashboard from "./RecruiterDashboard";
 import PostJob from "./PostJob";
-import { useState, useRef } from "react";
+import { useState } from "react";
 import MockInterview from "./MockInterview";
 import {
   BrowserRouter,
   Routes,
   Route,
   Navigate,
-  Link,
 } from "react-router-dom";
 
 import {
@@ -17,14 +16,13 @@ import {
   Lock,
   ArrowRight,
   Check,
-  Upload,
-  FileText,
-  Loader2,
-  ArrowLeft,
 } from "lucide-react";
 
 import Dashboard from "./Dashboard";
 import Jobs from "./Jobs";
+import ResumeAnalyzer from "./ResumeAnalyzer";
+import CareerRoadmap from "./CareerRoadmap";
+import CodeReview from "./CodeReview";
 
 const API = "http://127.0.0.1:8000/api";
 
@@ -758,488 +756,6 @@ function Login() {
 }
 
 // =========================
-// RESUME ANALYZER
-// =========================
-
-function ResumeAnalyzer() {
-  const [resume, setResume] = useState(null);
-  const [atsScore, setAtsScore] = useState(null);
-  const [text, setText] = useState("");
-  const [analysis, setAnalysis] = useState(null);
-  const [status, setStatus] = useState("idle");
-  const [errorMsg, setErrorMsg] = useState("");
-  const [dragActive, setDragActive] = useState(false);
-
-  const inputRef = useRef(null);
-
-  const handleFile = (file) => {
-    setErrorMsg("");
-    setText("");
-    setAnalysis(null);
-    setAtsScore(null);
-
-    if (!file) return;
-
-    if (file.type !== "application/pdf") {
-      setResume(null);
-      setErrorMsg("Please upload a PDF resume.");
-      return;
-    }
-
-    setResume(file);
-    setStatus("idle");
-  };
-
-  const handleFileChange = (e) => {
-    handleFile(e.target.files[0]);
-  };
-
-  const handleDrop = (e) => {
-    e.preventDefault();
-    setDragActive(false);
-    handleFile(e.dataTransfer.files[0]);
-  };
-
-  const scanResume = async () => {
-    if (!resume) {
-      setErrorMsg("Please select a PDF resume first.");
-      return;
-    }
-
-    setStatus("loading");
-    setErrorMsg("");
-    setText("");
-    setAnalysis(null);
-    setAtsScore(null);
-
-    const formData = new FormData();
-    formData.append("resume", resume);
-
-    try {
-      const token = localStorage.getItem("access_token");
-
-      const response = await fetch(`${API}/ai/analyze-resume/`, {
-        method: "POST",
-        headers: token
-          ? { Authorization: `Bearer ${token}` }
-          : {},
-        body: formData,
-      });
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.error || data.detail || "Something went wrong.");
-      }
-
-      setText(data.text || "");
-      setAnalysis(data.nlp || null);
-      setAtsScore(data.ats_score ?? null);
-      setStatus("done");
-
-      console.log("NLP RESULT:", data.nlp);
-      console.log("ATS SCORE:", data.ats_score);
-    } catch (error) {
-      console.error(error);
-      setStatus("error");
-      setErrorMsg(
-        error.message ||
-          "Unable to connect with backend. Make sure Django is running."
-      );
-    }
-  };
-
-  return (
-    <div
-      style={{
-        minHeight: "100vh",
-        background: "#0A0F1E",
-        color: "#EDF1F8",
-        fontFamily: "Inter, sans-serif",
-        padding: "40px",
-      }}
-    >
-      <div style={{ maxWidth: "900px", margin: "0 auto" }}>
-        <Link
-          to="/dashboard"
-          style={{
-            display: "inline-flex",
-            alignItems: "center",
-            gap: "8px",
-            color: "#8792A6",
-            textDecoration: "none",
-            marginBottom: "30px",
-            fontSize: "14px",
-          }}
-        >
-          <ArrowLeft size={17} />
-          Back to Dashboard
-        </Link>
-
-        <div style={{ marginBottom: "30px" }}>
-          <div
-            style={{
-              color: "#F2B84B",
-              fontFamily: "JetBrains Mono, monospace",
-              fontSize: "12px",
-              letterSpacing: "0.12em",
-              textTransform: "uppercase",
-              marginBottom: "10px",
-            }}
-          >
-            AI POWERED
-          </div>
-
-          <h1
-            style={{
-              fontFamily: "Sora, sans-serif",
-              fontSize: "34px",
-              margin: "0 0 10px 0",
-            }}
-          >
-            AI Resume Analyzer
-          </h1>
-
-          <p style={{ color: "#8792A6", margin: 0, fontSize: "15px" }}>
-            Upload your resume and let our system extract important information
-            from it.
-          </p>
-        </div>
-
-        <div
-          onDragOver={(e) => {
-            e.preventDefault();
-            setDragActive(true);
-          }}
-          onDragLeave={() => setDragActive(false)}
-          onDrop={handleDrop}
-          onClick={() => inputRef.current?.click()}
-          style={{
-            border: dragActive
-              ? "2px solid #F2B84B"
-              : "2px dashed rgba(255,255,255,0.15)",
-            borderRadius: "16px",
-            padding: "60px 30px",
-            textAlign: "center",
-            background: "#121B2E",
-            cursor: "pointer",
-            transition: "0.2s",
-          }}
-        >
-          <input
-            ref={inputRef}
-            type="file"
-            accept=".pdf,application/pdf"
-            onChange={handleFileChange}
-            style={{ display: "none" }}
-          />
-
-          {resume ? (
-            <>
-              <FileText
-                size={45}
-                color="#F2B84B"
-                style={{ marginBottom: "15px" }}
-              />
-
-              <h3
-                style={{
-                  margin: "0 0 8px 0",
-                  fontFamily: "Sora, sans-serif",
-                }}
-              >
-                {resume.name}
-              </h3>
-
-              <p style={{ color: "#8792A6", margin: 0, fontSize: "13px" }}>
-                PDF selected successfully
-              </p>
-            </>
-          ) : (
-            <>
-              <Upload
-                size={45}
-                color="#F2B84B"
-                style={{ marginBottom: "15px" }}
-              />
-
-              <h3
-                style={{
-                  margin: "0 0 8px 0",
-                  fontFamily: "Sora, sans-serif",
-                }}
-              >
-                Upload your resume
-              </h3>
-
-              <p style={{ color: "#8792A6", margin: 0, fontSize: "13px" }}>
-                Drag & drop your PDF here or click to browse
-              </p>
-            </>
-          )}
-        </div>
-
-        {errorMsg && (
-          <div
-            style={{
-              marginTop: "20px",
-              padding: "14px",
-              borderRadius: "10px",
-              background: "rgba(255,80,80,0.08)",
-              border: "1px solid rgba(255,80,80,0.2)",
-              color: "#ff8a8a",
-              fontSize: "14px",
-            }}
-          >
-            {errorMsg}
-          </div>
-        )}
-
-        <button
-          onClick={scanResume}
-          disabled={!resume || status === "loading"}
-          style={{
-            marginTop: "20px",
-            width: "100%",
-            padding: "16px",
-            borderRadius: "10px",
-            border: "none",
-            background:
-              !resume || status === "loading"
-                ? "#3A3A3A"
-                : "linear-gradient(135deg, #F2B84B, #D9962F)",
-            color: "#14100A",
-            fontFamily: "Sora, sans-serif",
-            fontWeight: "600",
-            fontSize: "15px",
-            cursor: !resume || status === "loading" ? "not-allowed" : "pointer",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            gap: "10px",
-          }}
-        >
-          {status === "loading" ? (
-            <>
-              <Loader2
-                size={18}
-                style={{ animation: "spin 1s linear infinite" }}
-              />
-              Analyzing Resume...
-            </>
-          ) : (
-            <>
-              Analyze Resume
-              <ArrowRight size={18} />
-            </>
-          )}
-        </button>
-
-        {status === "done" && atsScore !== null && (
-          <div
-            style={{
-              marginTop: "30px",
-              background: "#121B2E",
-              borderRadius: "14px",
-              padding: "25px",
-              border: "1px solid rgba(255,255,255,0.08)",
-            }}
-          >
-            <div
-              style={{
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "space-between",
-                gap: "20px",
-              }}
-            >
-              <div>
-                <h2
-                  style={{
-                    margin: 0,
-                    fontFamily: "Sora, sans-serif",
-                    fontSize: "20px",
-                  }}
-                >
-                  ATS Resume Score
-                </h2>
-
-                <p
-                  style={{
-                    color: "#8792A6",
-                    marginTop: "8px",
-                    fontSize: "14px",
-                  }}
-                >
-                  Resume compatibility score based on important sections and
-                  skills.
-                </p>
-              </div>
-
-              <div
-                style={{
-                  fontSize: "36px",
-                  fontWeight: "700",
-                  color: "#F2B84B",
-                }}
-              >
-                {atsScore}/100
-              </div>
-            </div>
-
-            <div
-              style={{
-                marginTop: "20px",
-                height: "10px",
-                background: "#0A0F1E",
-                borderRadius: "10px",
-                overflow: "hidden",
-              }}
-            >
-              <div
-                style={{
-                  width: `${Math.max(0, Math.min(100, atsScore))}%`,
-                  height: "100%",
-                  background: "#F2B84B",
-                  borderRadius: "10px",
-                  transition: "width 0.5s ease",
-                }}
-              />
-            </div>
-          </div>
-        )}
-
-        {status === "done" &&
-          analysis?.skills &&
-          analysis.skills.length > 0 && (
-            <div
-              style={{
-                marginTop: "30px",
-                background: "#121B2E",
-                borderRadius: "14px",
-                padding: "25px",
-                border: "1px solid rgba(255,255,255,0.08)",
-              }}
-            >
-              <div
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: "10px",
-                  marginBottom: "18px",
-                }}
-              >
-                <Check size={20} color="#F2B84B" />
-
-                <h2
-                  style={{
-                    margin: 0,
-                    fontFamily: "Sora, sans-serif",
-                    fontSize: "20px",
-                  }}
-                >
-                  Technical Skills
-                </h2>
-              </div>
-
-              <div style={{ display: "flex", flexWrap: "wrap", gap: "10px" }}>
-                {analysis.skills.map((skill, index) => (
-                  <span
-                    key={index}
-                    style={{
-                      padding: "8px 14px",
-                      borderRadius: "20px",
-                      background: "rgba(242,184,75,0.12)",
-                      border: "1px solid rgba(242,184,75,0.3)",
-                      color: "#F2B84B",
-                      fontSize: "13px",
-                    }}
-                  >
-                    {skill}
-                  </span>
-                ))}
-              </div>
-            </div>
-          )}
-
-        {status === "done" &&
-          analysis?.skills &&
-          analysis.skills.length === 0 && (
-            <div
-              style={{
-                marginTop: "30px",
-                background: "#121B2E",
-                borderRadius: "14px",
-                padding: "25px",
-                border: "1px solid rgba(255,255,255,0.08)",
-                color: "#8792A6",
-              }}
-            >
-              No technical skills detected in this resume.
-            </div>
-          )}
-
-        {status === "done" && (
-          <div
-            style={{
-              marginTop: "30px",
-              background: "#121B2E",
-              borderRadius: "14px",
-              padding: "25px",
-              border: "1px solid rgba(255,255,255,0.08)",
-            }}
-          >
-            <div
-              style={{
-                display: "flex",
-                alignItems: "center",
-                gap: "10px",
-                marginBottom: "15px",
-              }}
-            >
-              <Check size={20} color="#F2B84B" />
-
-              <h2
-                style={{
-                  margin: 0,
-                  fontFamily: "Sora, sans-serif",
-                  fontSize: "20px",
-                }}
-              >
-                Resume Text Extracted
-              </h2>
-            </div>
-
-            <div
-              style={{
-                background: "#0A0F1E",
-                borderRadius: "10px",
-                padding: "20px",
-                maxHeight: "500px",
-                overflowY: "auto",
-                whiteSpace: "pre-wrap",
-                color: "#C7CEDB",
-                fontSize: "14px",
-                lineHeight: "1.7",
-              }}
-            >
-              {text || "No text found in this PDF."}
-            </div>
-          </div>
-        )}
-      </div>
-
-      <style>{`
-        @keyframes spin {
-          from { transform: rotate(0deg); }
-          to { transform: rotate(360deg); }
-        }
-      `}</style>
-    </div>
-  );
-}
-
-// =========================
 // RECRUITER DASHBOARD PLACEHOLDER
 // =========================
 
@@ -1293,6 +809,24 @@ function App() {
           element={
             <ProtectedRoute allowedRoles={["student"]}>
               <Jobs />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
+          path="/roadmap"
+          element={
+            <ProtectedRoute allowedRoles={["student"]}>
+              <CareerRoadmap />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
+          path="/code-review"
+          element={
+            <ProtectedRoute allowedRoles={["student"]}>
+              <CodeReview />
             </ProtectedRoute>
           }
         />

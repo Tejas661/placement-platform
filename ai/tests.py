@@ -505,3 +505,25 @@ class ResumeDeepReviewTests(APITestCase):
         self.assertIn("reliable APIs", review["summary_suggestion"])
         self.assertIn("python", [s.lower() for s in res.data["extracted"]["skills"]])
         self.assertEqual(sum(b["max"] for b in res.data["ats_breakdown"]), 100)
+
+
+class BadJobIdTests(APITestCase):
+    """A wrong job_id must give a clean 404, never a 500 server error."""
+
+    def setUp(self):
+        self.user = User.objects.create_user("badid", password="Str0ng-pass-123")
+        UserRole.objects.create(user=self.user, role="student")
+        self.client.force_authenticate(self.user)
+
+    def test_questions_with_text_job_id(self):
+        self.assertEqual(self.client.post("/api/ai/questions/", {"job_id": "abc"}, format="json").status_code, 404)
+
+    def test_proctor_start_with_text_job_id(self):
+        self.assertEqual(self.client.post("/api/ai/proctor/start/", {"job_id": "abc"}, format="json").status_code, 404)
+
+    def test_analyze_resume_with_text_job_id(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        pdf = SimpleUploadedFile("r.pdf", b"%PDF-1.4", content_type="application/pdf")
+        with patch("ai.views.extract_text_from_pdf", return_value="Python developer " * 10):
+            res = self.client.post("/api/ai/analyze-resume/", {"resume": pdf, "job_id": "abc"}, format="multipart")
+        self.assertEqual(res.status_code, 404)

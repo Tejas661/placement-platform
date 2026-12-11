@@ -157,7 +157,7 @@ REST_FRAMEWORK = {
         "anon": "60/min",
         "user": "240/min",
         "auth": "10/min",   # login / signup
-        "ai": "40/hour",    # Gemini calls (questions, evaluation, observer)
+        "ai": "150/hour",    # Gemini calls (questions, evaluation, follow-up, report, job fit...)
     },
 }
 

@@ -9,7 +9,14 @@ import {
   ArrowRight,
   Check,
   SlidersHorizontal,
+  Sparkles,
+  Target,
+  Mic,
 } from "lucide-react";
+import { api, getToken } from "./api";
+import CoverLetter from "./CoverLetter";
+import FitCheck from "./FitCheck";
+import PrepKit from "./PrepKit";
 
 function daysLeft(deadline) {
   const diff = new Date(deadline) - new Date();
@@ -66,6 +73,9 @@ function Jobs() {
   const [activeLocation, setActiveLocation] = useState("All");
   const [sortBy, setSortBy] = useState("deadline");
   const [applied, setApplied] = useState({});
+  const [coverJob, setCoverJob] = useState(null);
+  const [fitJob, setFitJob] = useState(null);
+  const [prepJob, setPrepJob] = useState(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -94,6 +104,18 @@ function Jobs() {
       });
 
     return () => controller.abort();
+  }, []);
+
+  // Remember jobs the student already applied to (otherwise the button resets on reload)
+  useEffect(() => {
+    if (!getToken() || localStorage.getItem("user_role") === "recruiter") return;
+    api
+      .get("/jobs/my-applications/")
+      .then((rows) => {
+        if (!Array.isArray(rows)) return;
+        setApplied(Object.fromEntries(rows.map((r) => [r.job_id, true])));
+      })
+      .catch(() => {});
   }, []);
 
   const locations = useMemo(() => {
@@ -139,43 +161,23 @@ function Jobs() {
 
 
 const applyJob = async (jobId) => {
-  const token = localStorage.getItem("access_token");
-
-  if (!token) {
+  if (!getToken()) {
     alert("Please login first");
     return;
   }
 
   try {
-    const response = await fetch(
-      `http://127.0.0.1:8000/api/jobs/apply/${jobId}/`,
-      {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${token}`,
-          "Content-Type": "application/json",
-        },
-      }
-    );
-
-    const data = await response.json();
-
-    if (response.ok) {
-      setApplied((prev) => ({
-        ...prev,
-        [jobId]: true,
-      }));
-
-      alert("Applied successfully!");
-    } else {
-      alert(data.error || "Unable to apply");
-    }
+    await api.post(`/jobs/apply/${jobId}/`);
+    setApplied((prev) => ({ ...prev, [jobId]: true }));
+    alert("Applied successfully!");
   } catch (error) {
-    console.log(error);
-    alert("Backend server is not running");
+    // "already applied" should simply show the Applied state
+    if (error.status === 400 && /already/i.test(error.message)) {
+      setApplied((prev) => ({ ...prev, [jobId]: true }));
+    }
+    alert(error.message || "Unable to apply");
   }
 };
-
 
   return (
     <div style={styles.page}>
@@ -554,10 +556,42 @@ const applyJob = async (jobId) => {
                     </>
                   )}
                 </button>
+
+                {getToken() && localStorage.getItem("user_role") !== "recruiter" && (
+                  <div style={styles.aiRow}>
+                    <button style={styles.coverBtn} onClick={() => setFitJob(job)}>
+                      <Target size={15} />
+                      Check my fit
+                    </button>
+                    <button style={styles.coverBtn} onClick={() => setCoverJob(job)}>
+                      <Sparkles size={15} />
+                      Cover Letter
+                    </button>
+                    <button style={styles.coverBtn} onClick={() => setPrepJob(job)}>
+                      <Mic size={15} />
+                      Prep kit
+                    </button>
+                  </div>
+                )}
               </div>
             );
           })}
       </div>
+
+      {prepJob && <PrepKit job={prepJob} onClose={() => setPrepJob(null)} />}
+
+      {fitJob && (
+        <FitCheck
+          job={fitJob}
+          applied={!!applied[fitJob.id]}
+          onApply={applyJob}
+          onClose={() => setFitJob(null)}
+        />
+      )}
+
+      {coverJob && (
+        <CoverLetter job={coverJob} onClose={() => setCoverJob(null)} />
+      )}
 
       {errored && (
         <p style={styles.errorNote}>
@@ -569,6 +603,23 @@ const applyJob = async (jobId) => {
 }
 
 const styles = {
+  aiRow: { display: "flex", gap: 8, marginTop: 8, flexWrap: "wrap" },
+  coverBtn: {
+    flex: "1 1 30%",
+    minWidth: 96,
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    padding: "9px 14px",
+    borderRadius: 10,
+    border: "1px solid #F2B84B",
+    background: "transparent",
+    color: "#F2B84B",
+    fontWeight: 600,
+    fontSize: 13,
+    cursor: "pointer",
+  },
   page: {
     minHeight: "100vh",
     background: "#0A0F1E",

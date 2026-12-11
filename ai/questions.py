@@ -5,15 +5,14 @@ import json
 import logging
 
 from django.conf import settings
-from django.shortcuts import get_object_or_404
 from rest_framework import status
 from rest_framework.decorators import api_view, throttle_classes
 from rest_framework.response import Response
 
-from jobs.models import Job
 from .ats_score import extract_structure
 from .models import ResumeScan
 from .gemini import call_gemini_json
+from .utils import get_job_or_404
 from .views import AiThrottle
 
 logger = logging.getLogger(__name__)
@@ -165,7 +164,7 @@ def generate_questions(request):
                             status=status.HTTP_400_BAD_REQUEST)
         label, resume_text = "Your resume", scan.text
     elif request.data.get("job_id"):
-        job = get_object_or_404(Job, id=request.data["job_id"])
+        job = get_job_or_404(request.data["job_id"])
         label, skills = job.title, job.skill_list()
     elif domain_key in DOMAINS:
         label = DOMAINS[domain_key]["label"]
